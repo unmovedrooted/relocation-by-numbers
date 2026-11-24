@@ -78,8 +78,14 @@ describe("2027 contribution limits", () => {
     expect(CONTRIBUTION_LIMITS_2027.hsa.family).toBeGreaterThan(CONTRIBUTION_LIMITS_2026.hsa.family);
   });
 
-  it("401(k) and IRA limits are left empty until the IRS publishes its 2027 notice", () => {
-    // When the notice is out, enter the figures from the notice itself in taxYear2027.ts and replace this test with the published values.
-    expect(CONTRIBUTION_LIMITS_2027.retirementPlans).toBeNull();
+  it("401(k), IRA and catch-up limits (IRS Notice 2026-66)", () => {
+    expect(CONTRIBUTION_LIMITS_2027.retirementPlans).toEqual({
+      employee401k: 25_500,
+      catchUp50: 8_500,
+      catchUp60to63: 11_750,
+      rothCatchUpWageThreshold: 155_000,
+      ira: 7_500,
+      iraCatchUp50: 1_100,
+    });
   });
 });

@@ -78,23 +78,23 @@ export const PAYROLL_2027 = Object.freeze({
  * IRS Rev. Proc. 2026-24 (HSA and high-deductible health plan amounts for calendar year 2027),
  * https://www.irs.gov/pub/irs-drop/rp-26-24.pdf. The $1,000 catch-up at 55 is fixed by statute (IRC 223(b)(3)).
  *
- * `retirementPlans` is null on purpose. The IRS publishes the 401(k), IRA and catch-up limits in a separate cost-of-living notice
- * (Notice 2025-67 for 2026, released 2025-11-13). The 2027 notice had not been published when this file was verified, and
- * projected figures are not entered here. Fill it in from the notice itself, then update the test.
+ * `retirementPlans` comes from IRS Notice 2026-66 (released 2026-11-12, https://www.irs.gov/pub/irs-drop/n-26-66.pdf), read in the notice
+ * itself: section 402(g)(1) $25,500, section 414(v)(2)(B)(i) catch-up $8,500, section 414(v)(2)(E)(i) ages 60 to 63 $11,750, the Roth
+ * catch-up wage threshold $155,000, the IRA limit under section 219(b)(5)(A) $7,500 and the IRA catch-up under section 219(b)(5)(B)(ii) $1,100.
  */
 export const CONTRIBUTION_LIMITS_2027 = Object.freeze({
-  source: "IRS Rev. Proc. 2026-24 (HSA). The 2027 401(k) and IRA limits were not published as of 2026-11-10.",
+  source: "IRS Rev. Proc. 2026-24 (HSA) and IRS Notice 2026-66 (401(k), IRA and catch-up limits).",
   hsa: { self: 4_500, family: 9_000, catchUp55: 1_000 },
   hdhpMinDeductible: { self: 1_750, family: 3_500 },
   hdhpMaxOutOfPocket: { self: 8_700, family: 17_400 },
-  retirementPlans: null as null | Readonly<{
-    employee401k: number;
-    catchUp50: number;
-    catchUp60to63: number;
-    rothCatchUpWageThreshold: number;
-    ira: number;
-    iraCatchUp50: number;
-  }>,
+  retirementPlans: {
+    employee401k: 25_500,
+    catchUp50: 8_500,
+    catchUp60to63: 11_750,
+    rothCatchUpWageThreshold: 155_000,
+    ira: 7_500,
+    iraCatchUp50: 1_100,
+  },
 });
 
 /** Federal income tax on a taxable income under the 2027 rate tables. */
