@@ -39,7 +39,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "How do I estimate the renovation cost?",
-    a: "Choose By square foot, enter the living area and a price per square foot from a contractor who has seen the home, then add work that price does not cover, such as a basement, garage, structural repairs or permits. Picking the condition suggests a contingency. The site does not publish local construction prices.",
+    a: "Choose By square foot, enter the living area and a price per square foot from a contractor who has seen the home, then add work that price does not cover, such as a basement, garage, structural repairs or permits. Picking the condition suggests a contingency. You can also open a table of what homeowners reported spending on common projects in the 2023 American Housing Survey, nationally and for some states and metro areas. Those figures include small jobs and are not quotes. The site does not publish local construction prices.",
   },
   {
     q: "How big should my renovation contingency be?",

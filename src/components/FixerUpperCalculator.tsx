@@ -7,6 +7,7 @@ import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
+import SpendingReference from "./SpendingReference";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { STATES } from "../lib/states";
@@ -481,6 +482,7 @@ export default function FixerUpperCalculator() {
                 {money(renovationBudget)} of work plus {money(result.contingency)} contingency: <strong>{money(result.renovation)} renovation budget</strong>.
               </p>
             )}
+            <SpendingReference location={location} labelCls={labelHeadCls} selectCls={inputCls} />
           </div>
 
           <div className={cardCls}>
