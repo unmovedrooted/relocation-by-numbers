@@ -6,6 +6,11 @@ import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import { Children, cloneElement, isValidElement, useState, useMemo, useEffect, useCallback, useId, useRef, type ReactNode } from "react";
 import { parseMortgageLink } from "@/lib/mortgageLink";
+import {
+  MORTGAGE_TERMS as TERMS, SCENARIO_NAME_MAX,
+  encodeShareState, parseInternationalShare, parseRefinanceShare, parseUsShare, readShareState, sharedTab,
+  type InternationalShare, type MortgageShare, type MortgageTab, type RefinanceShare, type UsShare,
+} from "@/lib/mortgageShareState";
 import { nonHousingPriceLevel, renovationPlan, stayVsBuy, trueMonthlyCost } from "@/lib/mortgageExtras";
 import { estimateNetBreakdown } from "@/lib/wageTax";
 import { governmentState } from "@/lib/governmentData";
@@ -130,11 +135,17 @@ const FOREIGN_BUYER_RULES: Record<string, ForeignBuyerRule> = {
   },
 };
 
+type ResidencyStatus = "resident" | "non-resident";
+
+function minDownPct(countryCode: string, residency: ResidencyStatus) {
+  const country = COUNTRIES.find(c => c.code === countryCode) ?? COUNTRIES[0];
+  const override = residency === "non-resident" ? FOREIGN_BUYER_RULES[countryCode]?.nonResidentDownMin : undefined;
+  return override || country.downMin;
+}
+
 // ─── FIX 3: FX volatility risk tiers ─────────────────────────────────────
 const HIGH_FX_RISK   = new Set(["AR", "TR", "VN", "ID", "BR"]);
 const MEDIUM_FX_RISK = new Set(["MX", "CO", "CR", "CL", "MY"]);
-
-const TERMS = [10, 15, 20, 25, 30];
 
 const US_STATES_LIST = Object.entries(US_STATE_DEFAULTS)
   .sort((a, b) => a[1].name.localeCompare(b[1].name))
@@ -473,19 +484,12 @@ function calcRefi(
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// URL STATE
+// URL STATE (see src/lib/mortgageShareState.ts)
 // ═══════════════════════════════════════════════════════════════════════
 
-function encodeState(obj: object) {
-  try { return btoa(encodeURIComponent(JSON.stringify(obj))); } catch { return ""; }
-}
-function decodeState(str: string) {
-  try { return JSON.parse(decodeURIComponent(atob(str))); } catch { return null; }
-}
-function readHashState() {
-  if (typeof window === "undefined") return null;
-  const m = window.location.hash.match(/[?&]?state=([^&]+)/);
-  return m ? decodeState(m[1]) : null;
+/** Applies a value from a shared link, leaving the field alone when the link does not carry a usable one. */
+function restore<T>(value: T | undefined, set: (v: T) => void) {
+  if (value !== undefined) set(value);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -666,11 +670,11 @@ function HowThisWorks({ items }: { items: string[] }) {
 // SHARE / RESET
 // ═══════════════════════════════════════════════════════════════════════
 
-function ShareButton({ state }: { state: object }) {
+function ShareButton({ state }: { state: MortgageShare }) {
   const [copied, setCopied] = useState(false);
   const handle = useCallback(() => {
     try {
-      const url = `${window.location.href.split("#")[0]}#state=${encodeState(state)}`;
+      const url = `${window.location.href.split("#")[0]}#state=${encodeShareState(state)}`;
       navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
     } catch { /* noop */ }
   }, [state]);
@@ -818,7 +822,18 @@ function RefinanceTab() {
     return calcRefi(nz(curBalance), nz(curRate), nz(curMonthsLeft), nz(newRate), newTerm, nz(closingCosts));
   }, [curBalance, curRate, curMonthsLeft, newRate, newTerm, closingCosts]);
 
-  const shareState = { tab:"refinance", curBalance, curRate, curMonthsLeft, newRate, newTerm: String(newTerm), closingCosts };
+  useEffect(() => {
+    const s = parseRefinanceShare(readShareState(window.location.hash));
+    if (!s) return;
+    restore(s.curBalance, setCurBalance);
+    restore(s.curRate, setCurRate);
+    restore(s.curMonthsLeft, setCurMonthsLeft);
+    restore(s.newRate, setNewRate);
+    if (s.newTerm !== undefined) setNewTerm(Number(s.newTerm));
+    restore(s.closingCosts, setClosingCosts);
+  }, []);
+
+  const shareState: RefinanceShare = { tab:"refinance", curBalance, curRate, curMonthsLeft, newRate, newTerm: String(newTerm), closingCosts };
 
   function handleReset() {
     setCurBalance("380000"); setCurRate("7.25"); setCurMonthsLeft("300");
@@ -989,12 +1004,41 @@ function USTab() {
     "Higher Down",
   ]);
 
-  // Values carried over from a relocation result (see src/lib/mortgageLink.ts). The state's typical tax and insurance are skipped
-  // once for the fields the link already supplied, so the visitor's own figures are not replaced by state averages.
+  // Values carried over from a shared link, or from a relocation result (see src/lib/mortgageLink.ts). The state's typical figures
+  // are skipped once for the fields the link already supplied, so the visitor's own figures are not replaced by state averages.
   const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
-  const carried = useRef<{ tax: boolean; insurance: boolean } | null>(null);
+  const carried = useRef<{ tax: boolean; insurance: boolean; closing?: boolean } | null>(null);
   const [fromClosing, setFromClosing] = useState(false);
   useEffect(() => {
+    // A shared link is the whole scenario as its sender last saw it, so it wins over a handoff left in the same address.
+    const s = parseUsShare(readShareState(window.location.hash));
+    if (s && Object.keys(s).length > 0) {
+      restore(s.homePrice, setHomePrice);
+      restore(s.downPct, setDownPct);
+      restore(s.rate, setRate);
+      if (s.term !== undefined) setTerm(Number(s.term));
+      restore(s.closingCostPct, setClosingCostPct);
+      restore(s.propertyTaxRate, setPropertyTaxRate);
+      restore(s.insurance, setInsurance);
+      restore(s.hoa, setHoa);
+      restore(s.maintenanceRate, setMaintenanceRate);
+      restore(s.extraMonthly, setExtraMonthly);
+      restore(s.grossIncome, setGrossIncome);
+      restore(s.otherDebts, setOtherDebts);
+      restore(s.monthlyRent, setMonthlyRent);
+      restore(s.appreciation, setAppreciation);
+      restore(s.rentGrowth, setRentGrowth);
+      restore(s.investReturn, setInvestReturn);
+      restore(s.taxDeductRate, setTaxDeductRate);
+      restore(s.emergencyFundMonths, setEmergencyFundMonths);
+      restore(s.movingBudget, setMovingBudget);
+      restore(s.scenarioNames, setScenarioNames);
+      if (s.propertyState) {
+        carried.current = { tax: s.propertyTaxRate !== undefined, insurance: s.insurance !== undefined, closing: s.closingCostPct !== undefined };
+        setPropertyState(s.propertyState);
+      }
+      return;
+    }
     const h = parseMortgageLink(new URLSearchParams(window.location.search));
     if (!h) return;
     if (h.homePrice !== undefined) setHomePrice(String(h.homePrice));
@@ -1022,7 +1066,7 @@ function USTab() {
     carried.current = null;
     if (!keep?.tax) setPropertyTaxRate(String(defaults.propertyTax));
     if (!keep?.insurance) setInsurance(String(defaults.insuranceMonthly));
-    setClosingCostPct(String(defaults.closingCostPct));
+    if (!keep?.closing) setClosingCostPct(String(defaults.closingCostPct));
   }, [propertyState]);
 
   const hp   = nz(homePrice);
@@ -1275,7 +1319,8 @@ function USTab() {
   const bestFiveYear  = Math.min(...scenarioData.map(s => s.fiveYearOwnCost));
   const bestBreakEven = Math.min(...scenarioData.map(s => s.breakEvenYears ?? 999));
 
-  const shareState = {
+  // Savings are deliberately not shared.
+  const shareState: UsShare = {
     tab: "us", propertyState, homePrice, downPct, rate, term: String(term),
     closingCostPct, propertyTaxRate, insurance, hoa, maintenanceRate, extraMonthly,
     grossIncome, otherDebts, monthlyRent, appreciation, rentGrowth, investReturn,
@@ -2005,6 +2050,7 @@ function USTab() {
                         aria-label={`Scenario ${i + 1} name`}
                         className="w-full bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none focus:underline"
                         value={s.name}
+                        maxLength={SCENARIO_NAME_MAX}
                         onChange={e => {
                           const names = [...scenarioNames];
                           names[i] = e.target.value;
@@ -2081,8 +2127,6 @@ function USTab() {
 // INTERNATIONAL TAB, with residency fix + FX risk
 // ═══════════════════════════════════════════════════════════════════════
 
-type ResidencyStatus = "resident" | "non-resident";
-
 function InternationalTab() {
   const [countryCode,     setCountryCode]     = useState("PT");
   const [residencyStatus, setResidencyStatus] = useState<ResidencyStatus>("non-resident");
@@ -2109,9 +2153,7 @@ function InternationalTab() {
 
   // ─── FIX 1: apply foreign buyer overrides when non-resident ──────────
   const isNonResident    = residencyStatus === "non-resident";
-  const effectiveDownMin = isNonResident && buyerRules?.nonResidentDownMin
-    ? buyerRules.nonResidentDownMin
-    : country.downMin;
+  const effectiveDownMin = minDownPct(countryCode, residencyStatus);
   const baseRate         = isNonResident && buyerRules?.nonResidentRate
     ? buyerRules.nonResidentRate
     : country.rate;
@@ -2180,15 +2222,48 @@ const beYears =
   breakEvenMonth.type === "ok"
     ? parseFloat((breakEvenMonth.months / 12).toFixed(1))
     : null;
-  useEffect(() => {
-    setDownPct(String(effectiveDownMin));
+  // A different country or residency status starts from that market's minimum down payment and default rate. This runs on the
+  // visitor's own choice, not as an effect, so it cannot overwrite the figures a shared link restores.
+  function chooseMarket(code: string, status: ResidencyStatus) {
+    if (code === countryCode && status === residencyStatus) return;
+    setCountryCode(code);
+    setResidencyStatus(status);
+    setDownPct(String(minDownPct(code, status)));
     setUseCustomRate(false);
     setCustomRate("");
-  }, [countryCode, residencyStatus, effectiveDownMin]);
+  }
 
-  const shareState = {
+  useEffect(() => {
+    const s = parseInternationalShare(readShareState(window.location.hash), COUNTRIES.map(c => c.code));
+    if (!s) return;
+    if (s.countryCode !== undefined || s.residencyStatus !== undefined) {
+      const code = s.countryCode ?? "PT";
+      const status = s.residencyStatus ?? "non-resident";
+      setCountryCode(code);
+      setResidencyStatus(status);
+      setDownPct(String(minDownPct(code, status)));
+    }
+    restore(s.homePrice, setHomePrice);
+    restore(s.downPct, setDownPct);
+    if (s.useCustomRate !== undefined) setUseCustomRate(s.useCustomRate === "true");
+    restore(s.customRate, setCustomRate);
+    if (s.term !== undefined) setTerm(Number(s.term));
+    restore(s.closingCostPct, setClosingCostPct);
+    restore(s.annualTaxAmt, setAnnualTaxAmt);
+    restore(s.insurance, setInsurance);
+    restore(s.extraMonthly, setExtraMonthly);
+    restore(s.grossIncome, setGrossIncome);
+    restore(s.otherDebts, setOtherDebts);
+    restore(s.monthlyRent, setMonthlyRent);
+    restore(s.appreciation, setAppreciation);
+    restore(s.rentGrowth, setRentGrowth);
+    restore(s.investReturn, setInvestReturn);
+    restore(s.maintenanceRate, setMaintenanceRate);
+  }, []);
+
+  const shareState: InternationalShare = {
     tab:"international", countryCode, residencyStatus, homePrice, downPct,
-    useCustomRate: String(useCustomRate), customRate, term: String(term),
+    useCustomRate: useCustomRate ? "true" : "false", customRate, term: String(term),
     closingCostPct, annualTaxAmt, insurance, extraMonthly,
     grossIncome, otherDebts, monthlyRent, appreciation, rentGrowth, investReturn, maintenanceRate,
   };
@@ -2283,7 +2358,7 @@ const beYears =
             <H2 action={<ResetButton onReset={handleReset} />}>Country &amp; Home Details</H2>
             <div className="grid gap-3 sm:grid-cols-2">
               <F label="Target country" span2>
-                <select className={selectCls} value={countryCode} onChange={e => setCountryCode(e.target.value)}>
+                <select className={selectCls} value={countryCode} onChange={e => chooseMarket(e.target.value, residencyStatus)}>
                   {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
                 </select>
               </F>
@@ -2295,7 +2370,7 @@ const beYears =
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-900/40 p-1">
                   {(["non-resident", "resident"] as ResidencyStatus[]).map(s => (
                     <button key={s} type="button"
-                      onClick={() => setResidencyStatus(s)}
+                      onClick={() => chooseMarket(countryCode, s)}
                       className={`rounded-lg px-4 py-1.5 text-xs font-semibold capitalize transition ${
                         residencyStatus === s ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-700 hover:dark:text-slate-300"
                       }`}>
@@ -2511,16 +2586,15 @@ const beYears =
 // ═══════════════════════════════════════════════════════════════════════
 
 export default function MortgageCalculator() {
-  const [activeTab, setActiveTab] = useState("us");
+  const [activeTab, setActiveTab] = useState<MortgageTab>("us");
 
+  // Opens the tab a shared link was made on; that tab then restores its own fields.
   useEffect(() => {
-    const s = readHashState();
-    if (s?.tab && ["us", "international", "refinance"].includes(s.tab)) {
-      setActiveTab(s.tab);
-    }
+    const tab = sharedTab(readShareState(window.location.hash));
+    if (tab) setActiveTab(tab);
   }, []);
 
-  const tabs = [
+  const tabs: { id: MortgageTab; label: string; sub: string }[] = [
     { id:"us",            label:"US Mortgage",  sub:"Home buying decision engine" },
     { id:"international", label:"Buying Abroad", sub:"Post-relocation buying" },
     { id:"refinance",     label:"Refinance",     sub:"Should I refi?" },
