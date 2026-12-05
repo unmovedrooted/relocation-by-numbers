@@ -23,17 +23,18 @@ export const metadata: Metadata = {
 
 const FAQ_ITEMS = [
   { q: "Is an out-of-state job offer worth moving for?", a: "Compare whole packages, not salaries: take-home pay after federal, state and local taxes, health premiums, retirement match, and what housing and everything else cost in each place. Then add the one-time money and subtract what the move costs you." },
+  { q: "Why are there two break-even salaries?", a: "One salary makes the offer worth the same in total, counting retirement money and stock. The other leaves you the same money to spend. An offer with a richer retirement match can beat your job in total and still leave less each month." },
   { q: "Is a relocation package taxable?", a: "For most employees, yes: moving reimbursements are treated as pay. The main exceptions are Armed Forces members moving on a permanent change of station and, more recently, certain intelligence community employees. Some employers add extra pay to cover the tax, called a gross-up." },
   { q: "What is a signing bonus clawback?", a: "An agreement to pay back a signing bonus or relocation money if you leave before a set date. Some require all of it, others a share for the months left. You often repay the amount before tax, which is more than you actually received." },
   { q: "How much of a raise do I need to relocate?", a: "Enough that the new job is worth at least as much each year after taxes, premiums and living costs. The calculator solves for that salary, which can be higher or lower than your current pay depending on where you are going." },
-  { q: "What does this calculator leave out?", a: "Equity grants, pensions, other benefits, commute costs, a partner's job, and how the work and the place suit you. Add the money items to your spending or bonus if you can estimate them." },
+  { q: "What does this calculator leave out?", a: "Changes in share price, investment growth, working in one state while living in another, part-year moves, and how the work and the place suit you. Stock, other employer retirement money, medical and commuting costs and a change in a partner's pay can be entered as optional details." },
 ];
 
 const faqSchema = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ_ITEMS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) };
 const webAppSchema = {
   "@context": "https://schema.org", "@type": "WebApplication", name: "Job Offer Relocation Calculator", url: CANONICAL, description: DESCRIPTION,
   applicationCategory: "FinanceApplication", operatingSystem: "Any", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  featureList: ["Two whole offers compared after taxes and cost of living", "Relocation package and signing bonus after tax", "Raise needed to break even", "Clawback repayment if you leave early", "PDF and CSV export, shareable links"],
+  featureList: ["Two whole offers compared after taxes and cost of living", "Spendable money kept apart from retirement savings and stock", "One, three, five and ten year view", "Relocation package and signing bonus after tax", "Raise needed to break even", "Clawback repayment if you leave early", "PDF and CSV export, shareable links"],
   author: { "@type": "Organization", name: "Relocation by Numbers", url: SITE_URL },
 };
 const breadcrumbSchema = {
@@ -77,9 +78,10 @@ export default function Page() {
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The job offer formulas</p>
-              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Yearly value</strong> = take-home pay − living costs + your 401(k) contribution + employer match</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Money to spend</strong> = take-home pay − housing, other spending, medical and commuting costs</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Yearly value</strong> = money to spend + your 401(k) contribution + employer retirement and HSA money + stock after tax</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">First year</strong> = yearly difference + signing bonus and relocation after tax − your moving cost</p>
-              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even salary</strong> = the offer salary at which both yearly values are equal</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even salaries</strong> = the offer salary at which the yearly values are equal, and the one at which the money to spend is equal</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Prorated clawback</strong> = amount covered × months remaining ÷ clawback period</p>
             </blockquote>
           </section>

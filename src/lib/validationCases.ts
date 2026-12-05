@@ -1,6 +1,6 @@
 import { closingCosts, transferTaxes, FEE_DEFAULTS, type ClosingInputs, type TaxContext } from "./closingCosts";
 import { DEFAULT_INPUTS as FIXER, analyze } from "./fixerUpper";
-import { DEFAULT_OFFER, netOneTimes, repaymentAt, side, type Job } from "./jobOffer";
+import { DEFAULT_OFFER, evaluateOffer, netOneTimes, repaymentAt, side, type Job } from "./jobOffer";
 import { estimateBySize } from "./renovationEstimate";
 import { RENTAL_DEFAULTS, compareWithReady, rentalAnalysis, stressTests } from "./fixerRisk";
 
@@ -61,6 +61,24 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
     inputs: "$10,000 signing bonus and $8,000 relocation, both covered for 24 months, prorated, leaving after 12", expected: 9_000,
     working: "($10,000 + $8,000) x 12 remaining months / 24 = $9,000.",
     actual: () => repaymentAt({ ...DEFAULT_OFFER, signingBonus: 10_000, relocationPackage: 8_000, clawbackMonths: 24, clawbackType: "prorated", clawbackIncludesRelocation: true }, 12).repay,
+  },
+  {
+    id: "job-savings", calculator: "job-offer", title: "Retirement money is counted apart from spending money",
+    inputs: "$90,000 with 6% saved and half matched, against $100,000 with 6% saved and 4% matched in full", expected: 1_900,
+    working: "Offer $6,000 + $4,000 = $10,000. Now $5,400 + $2,700 = $8,100.",
+    actual: () => evaluateOffer(DEFAULT_OFFER).savingsDifference,
+  },
+  {
+    id: "job-roth", calculator: "job-offer", title: "Roth contributions come out after tax",
+    inputs: "$100,000 in Texas, single, 10% Roth contribution", expected: 69_180,
+    working: "Same $20,820 tax as with no contribution: $100,000 - $20,820 - $10,000.",
+    source: RP_2025_32, actual: () => side({ ...texasJob, contribPct: 10, k401Type: "roth" }, "single", 0).takeHome,
+  },
+  {
+    id: "job-cliff", calculator: "job-offer", title: "A match on a three-year cliff is not yet yours after one",
+    inputs: "Offer match of $4,000 a year vesting all at once after 3 years", expected: 4_000,
+    working: "One year of the $4,000 match.",
+    actual: () => evaluateOffer({ ...DEFAULT_OFFER, offer: { ...DEFAULT_OFFER.offer, vesting: { type: "cliff", years: 3 } } }).horizons[0].unvested,
   },
   {
     id: "fix-cash-profit", calculator: "fixer-upper", title: "Profit on a cash purchase",

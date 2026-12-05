@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OFFER, afterTax, breakEvenSalary, evaluateOffer, netOneTimes, repaymentAt, side, typicalRent, type Job, type OfferInputs } from "./jobOffer";
+import { DEFAULT_OFFER, afterTax, breakEvenSalary, evaluateOffer, netOneTimes, projection, repaymentAt, side, typicalRent, vestedShare, type Job, type OfferInputs } from "./jobOffer";
 import { citiesForState } from "./cities";
 import { STATES } from "./states";
 
@@ -120,5 +120,90 @@ describe("state then city selection", () => {
       expect(cities.map((c) => c.id), code).toContain(`other-${code}`);
       expect(typicalRent(code, `other-${code}`), code).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("spendable money, savings and stock", () => {
+  it("splits the default yearly difference into money to spend and savings", () => {
+    const r = evaluateOffer(DEFAULT_OFFER);
+    // Savings: (6,000 + 4,000) offered against (5,400 + 2,700) now.
+    expect(r.savingsDifference).toBeCloseTo(1_900, 6);
+    expect(r.stockDifference).toBe(0);
+    expect(r.spendableDifference + r.savingsDifference).toBeCloseTo(r.yearlyDifference, 6);
+    expect(Math.round(r.spendableDifference)).toBe(10_787);
+  });
+
+  it("finds a separate break-even salary for spendable money", () => {
+    const r = evaluateOffer(DEFAULT_OFFER);
+    const atSpendable = evaluateOffer({ ...DEFAULT_OFFER, offer: { ...DEFAULT_OFFER.offer, salary: r.spendableBreakEven! } });
+    expect(Math.abs(atSpendable.spendableDifference)).toBeLessThan(5);
+    expect(r.spendableBreakEven!).toBeGreaterThan(r.breakEvenSalary!);
+  });
+
+  it("takes Roth contributions out after tax", () => {
+    const roth = side({ ...tx, contribPct: 10, k401Type: "roth" }, "single", 0);
+    expect(roth.takeHome).toBeCloseTo(79_180 - 10_000, 6); // same tax as with no contribution
+    expect(roth.taxes).toBeCloseTo(side(tx, "single", 0).taxes, 6);
+    expect(roth.savings).toBeCloseTo(10_000, 6);
+    expect(roth.takeHome).toBeLessThan(side({ ...tx, contribPct: 10 }, "single", 0).takeHome);
+  });
+
+  it("counts the expected bonus, after-tax premiums, medical and commuting costs", () => {
+    expect(side({ ...tx, bonus: 20_000, bonusPayoutPct: 50 }, "single", 0).bonus).toBe(10_000);
+    const after = side({ ...tx, premiumMonthly: 500, premiumsPreTax: false }, "single", 0);
+    expect(after.takeHome).toBeCloseTo(79_180 - 6_000, 6);
+    const costs = side({ ...tx, medicalAnnual: 2_000, commuteMonthly: 100 }, "single", 0);
+    expect(costs.leftOver).toBeCloseTo(79_180 - 3_200, 6);
+  });
+
+  it("taxes stock as pay and keeps it apart from spendable money", () => {
+    const plain = side(tx, "single", 0);
+    const withStock = side({ ...tx, stockAnnual: 10_000 }, "single", 0);
+    // $100,000 salary: the extra $10,000 is taxed at 22% federal up to the bracket top, 24% above, plus 7.65% payroll.
+    expect(withStock.stock).toBeLessThan(10_000);
+    expect(withStock.stock).toBeGreaterThan(6_500);
+    expect(withStock.leftOver).toBeCloseTo(plain.leftOver, 6);
+    expect(withStock.annualValue).toBeCloseTo(plain.annualValue + withStock.stock, 6);
+  });
+
+  it("adds pension and health savings money to savings, and a partner's change to the offer", () => {
+    const s = side({ ...tx, pensionAnnual: 3_000, hsaEmployerAnnual: 1_000 }, "single", 0);
+    expect(s.employerSavings).toBe(4_000);
+    const base = evaluateOffer(flat);
+    const partner = evaluateOffer({ ...flat, partnerChangeAnnual: -20_000 });
+    expect(partner.yearlyDifference).toBeCloseTo(base.yearlyDifference - 20_000, 6);
+    expect(partner.spendableDifference).toBeCloseTo(base.spendableDifference - 20_000, 6);
+    expect(partner.breakEvenSalary!).toBeGreaterThan(base.breakEvenSalary!);
+  });
+});
+
+describe("the years ahead", () => {
+  it("without raises, each period is the yearly gap times the years, plus the one-time money", () => {
+    const r = evaluateOffer(DEFAULT_OFFER);
+    const once = r.oneTimes.total - r.movingCost;
+    for (const h of r.horizons) {
+      expect(h.total).toBeCloseTo(r.yearlyDifference * h.years + once, 4);
+      expect(h.spendable).toBeCloseTo(r.spendableDifference * h.years + once, 4);
+    }
+    expect(r.horizons.map((h) => h.years)).toEqual([1, 3, 5, 10]);
+  });
+
+  it("holds back an unvested match and charges what you give up", () => {
+    expect([1, 2, 3, 5].map((y) => vestedShare({ type: "cliff", years: 3 }, y))).toEqual([0, 0, 1, 1]);
+    expect(vestedShare({ type: "graded", years: 4 }, 1)).toBe(0.25);
+    const cliff = evaluateOffer({ ...DEFAULT_OFFER, offer: { ...DEFAULT_OFFER.offer, vesting: { type: "cliff", years: 3 } } });
+    const free = evaluateOffer(DEFAULT_OFFER);
+    expect(free.horizons[0].total - cliff.horizons[0].total).toBeCloseTo(4_000, 4);
+    expect(cliff.horizons[1].total).toBeCloseTo(free.horizons[1].total, 4);
+    const gave = evaluateOffer({ ...DEFAULT_OFFER, forfeitedOnLeaving: 5_000 });
+    expect(gave.firstYearDifference).toBeCloseTo(free.firstYearDifference - 5_000, 4);
+    expect(gave.horizons[3].total).toBeCloseTo(free.horizons[3].total - 5_000, 4);
+  });
+
+  it("applies raises above inflation to later years only", () => {
+    const raised = projection({ ...DEFAULT_OFFER, offer: { ...DEFAULT_OFFER.offer, raisePct: 3 } });
+    const level = projection(DEFAULT_OFFER);
+    expect(raised[0].total).toBeCloseTo(level[0].total, 4);
+    expect(raised[3].total).toBeGreaterThan(level[3].total);
   });
 });

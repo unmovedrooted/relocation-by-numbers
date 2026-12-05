@@ -11,6 +11,7 @@ import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
 import StateCityFields, { placeLabel } from "./StateCityFields";
+import { ADVANCED_KEYS, AdvancedSection, BLANK_ADVANCED, Headline, NotInTotals, YearsAhead, advancedJob, type AdvancedFields } from "./JobOfferExtras";
 import type { FilingStatus } from "../lib/tax";
 import { TAX_YEAR } from "../lib/taxYear2026";
 import { DEFAULT_OFFER as D, evaluateOffer, scaledOtherSpending, typicalRent, type Job, type OfferInputs } from "../lib/jobOffer";
@@ -51,16 +52,17 @@ function InfoTip({ text }: { text: string }) {
   );
 }
 
-type JobFields = { city: string; salary: string; bonus: string; contrib: string; rate: string; cap: string; premium: string; housing: string };
-const fieldsFor = (j: Job): JobFields => ({ city: j.cityId, salary: String(j.salary), bonus: String(j.bonus), contrib: String(j.contribPct), rate: String(j.matchRatePct), cap: String(j.matchCapPct), premium: String(j.premiumMonthly), housing: "" });
+type JobFields = { city: string; salary: string; bonus: string; contrib: string; rate: string; cap: string; premium: string; housing: string } & AdvancedFields;
+const fieldsFor = (j: Job): JobFields => ({ city: j.cityId, salary: String(j.salary), bonus: String(j.bonus), contrib: String(j.contribPct), rate: String(j.matchRatePct), cap: String(j.matchCapPct), premium: String(j.premiumMonthly), housing: "", ...BLANK_ADVANCED });
 const toJob = (f: JobFields, fallback: Job): Job => {
   const city = findCity(f.city);
   return {
     state: city?.state ?? fallback.state, cityId: city?.id ?? fallback.cityId, salary: num(f.salary), bonus: num(f.bonus), contribPct: num(f.contrib),
     matchRatePct: num(f.rate), matchCapPct: num(f.cap), premiumMonthly: num(f.premium), housingMonthly: f.housing.trim() === "" ? null : num(f.housing),
+    ...advancedJob(f),
   };
 };
-const JOB_KEYS: (keyof JobFields)[] = ["city", "salary", "bonus", "contrib", "rate", "cap", "premium", "housing"];
+const JOB_KEYS: (keyof JobFields)[] = ["city", "salary", "bonus", "contrib", "rate", "cap", "premium", "housing", ...ADVANCED_KEYS];
 
 export default function JobOfferCalculator() {
   const hasMounted = useRef(false);
@@ -77,6 +79,9 @@ export default function JobOfferCalculator() {
   const [clawType, setClawType] = useState<OfferInputs["clawbackType"]>(D.clawbackType);
   const [clawReloc, setClawReloc] = useState(D.clawbackIncludesRelocation);
   const [leave, setLeave] = useState(String(D.leaveAfterMonths));
+  const [partner, setPartner] = useState("");
+  const [forfeit, setForfeit] = useState("");
+  const [housingRise, setHousingRise] = useState("");
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
   // ── QS HYDRATION ──
@@ -95,6 +100,7 @@ export default function JobOfferCalculator() {
     const set = (k: string, fn: (v: string) => void) => { const v = qs.get(k); if (v !== null) fn(v); };
     set("other", setOther); set("othernew", setOtherNew); set("signing", setSigning); set("reloc", setReloc); set("moving", setMoving);
     set("claw", setClawMonths); set("leave", setLeave);
+    set("partner", setPartner); set("forfeit", setForfeit); set("hrise", setHousingRise);
     const f = qs.get("filing"); if (f === "single" || f === "married") setFiling(f);
     const t = qs.get("reloctax"); if (t === "taxable" || t === "taxFree" || t === "grossedUp") setRelocTax(t);
     const ct = qs.get("clawtype"); if (ct === "prorated" || ct === "full") setClawType(ct);
@@ -106,29 +112,24 @@ export default function JobOfferCalculator() {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
     for (const [prefix, job] of [["c_", current], ["o_", offer]] as const) for (const k of JOB_KEYS) if (job[k] !== "") qs.set(`${prefix}${k}`, job[k]);
-    const entries: [string, string][] = [["filing", filing], ["other", other], ["othernew", otherNew], ["signing", signing], ["reloc", reloc], ["reloctax", relocTax], ["moving", moving], ["claw", clawMonths], ["clawtype", clawType], ["clawreloc", clawReloc ? "1" : "0"], ["leave", leave]];
+    const entries: [string, string][] = [["filing", filing], ["other", other], ["othernew", otherNew], ["signing", signing], ["reloc", reloc], ["reloctax", relocTax], ["moving", moving], ["claw", clawMonths], ["clawtype", clawType], ["clawreloc", clawReloc ? "1" : "0"], ["leave", leave], ["partner", partner], ["forfeit", forfeit], ["hrise", housingRise]];
     for (const [k, v] of entries) if (v !== "") qs.set(k, v);
     setQS(qs);
-  }, [current, offer, filing, other, otherNew, signing, reloc, relocTax, moving, clawMonths, clawType, clawReloc, leave]);
+  }, [current, offer, filing, other, otherNew, signing, reloc, relocTax, moving, clawMonths, clawType, clawReloc, leave, partner, forfeit, housingRise]);
 
   const input: OfferInputs = {
     filing, current: toJob(current, D.current), offer: toJob(offer, D.offer), otherMonthly: num(other),
     otherMonthlyOffer: otherNew.trim() === "" ? null : num(otherNew), signingBonus: num(signing), relocationPackage: num(reloc), relocationTax: relocTax,
     movingCost: num(moving), clawbackMonths: num(clawMonths), clawbackType: clawType, clawbackIncludesRelocation: clawReloc, leaveAfterMonths: num(leave),
+    partnerChangeAnnual: num(partner), forfeitedOnLeaving: num(forfeit), housingRisePct: num(housingRise),
   };
   const inputKey = JSON.stringify(input);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const result = useMemo(() => evaluateOffer(input), [inputKey]);
 
   const ready = input.current.salary > 0 && input.offer.salary > 0;
-  const better = result.yearlyDifference >= 0;
   const name = (j: Job) => placeLabel(j.cityId) || j.state.toUpperCase();
-  const answer = `Each year the offer is worth about ${money(Math.abs(result.yearlyDifference))} ${better ? "more" : "less"} than your job now, after taxes, premiums and living costs. In the first year, with the one-time money and moving costs, it comes out ${money(Math.abs(result.firstYearDifference))} ${result.firstYearDifference >= 0 ? "ahead" : "behind"}.`;
-  const breakEvenText = result.breakEvenSalary === null || result.raiseNeeded === null
-    ? "No salary in range makes the offer match your current job with these costs."
-    : result.raiseNeeded > 0
-      ? `To break even each year, the offer salary needs to be about ${money(result.breakEvenSalary)}, a raise of ${money(result.raiseNeeded)} over your current salary.`
-      : `The offer would break even at a salary of about ${money(result.breakEvenSalary)}, ${money(-result.raiseNeeded)} less than you earn now.`;
+  const answer = `Each year the offer is worth about ${money(Math.abs(result.yearlyDifference))} ${result.yearlyDifference >= 0 ? "more" : "less"} than your job now, after taxes, premiums and living costs. In the first year, with the one-time money and moving costs, it comes out ${money(Math.abs(result.firstYearDifference))} ${result.firstYearDifference >= 0 ? "ahead" : "behind"}.`;
 
   const { note: changeNote, dismiss: dismissChangeNote } = useChangeNote(
     {
@@ -136,22 +137,32 @@ export default function JobOfferCalculator() {
       ch: { label: "current housing", value: current.housing || "typical" }, oh: { label: "new housing", value: offer.housing || "typical" }, other: { label: "other spending", value: other },
       signing: { label: "signing bonus", value: signing }, reloc: { label: "relocation package", value: reloc }, moving: { label: "moving cost", value: moving },
       leave: { label: "months before leaving", value: leave },
+      partner: { label: "partner's pay change", value: partner },
+      forfeit: { label: "money given up", value: forfeit },
+      adv: { label: "pay and benefit details", value: ADVANCED_KEYS.map((k) => `${current[k]}|${offer[k]}`).join(",") },
     },
     [{ label: "the yearly difference", value: ready ? result.yearlyDifference : null, format: (n) => signed(n) }],
   );
 
+  // A partner's lost or gained pay belongs to the move, so the table counts it on the offer side.
+  const partnerChange = num(partner);
   const rows: [string, number, number][] = [
     ["Salary", result.current.salary, result.offer.salary],
-    ["Bonus", result.current.bonus, result.offer.bonus],
+    ["Expected bonus", result.current.bonus, result.offer.bonus],
     ["Employer 401(k) match", result.current.match, result.offer.match],
     ["Health premiums", -result.current.premiums, -result.offer.premiums],
     ["Taxes (federal, payroll, state, local)", -result.current.taxes, -result.offer.taxes],
     ["Take-home pay", result.current.takeHome, result.offer.takeHome],
     ["Housing", -result.current.housing, -result.offer.housing],
     ["Other spending", -result.current.other, -result.offer.other],
-    ["Left over after living costs", result.current.leftOver, result.offer.leftOver],
+    ...(result.current.medical || result.offer.medical ? [["Out-of-pocket medical", -result.current.medical, -result.offer.medical] as [string, number, number]] : []),
+    ...(result.current.commute || result.offer.commute ? [["Commuting", -result.current.commute, -result.offer.commute] as [string, number, number]] : []),
+    ...(partnerChange ? [["Partner's pay change", 0, partnerChange] as [string, number, number]] : []),
+    ["Money left to spend", result.current.leftOver, result.offer.leftOver + partnerChange],
     ["Your 401(k) plus match", result.current.contribution + result.current.match, result.offer.contribution + result.offer.match],
-    ["Yearly value of the job", result.current.annualValue, result.offer.annualValue],
+    ...(result.current.employerSavings || result.offer.employerSavings ? [["Other employer savings", result.current.employerSavings, result.offer.employerSavings] as [string, number, number]] : []),
+    ...(result.current.stock || result.offer.stock ? [["Stock after tax", result.current.stock, result.offer.stock] as [string, number, number]] : []),
+    ["Yearly value of the job", result.current.annualValue, result.offer.annualValue + partnerChange],
   ];
 
   const exportRows: CsvRow[] = [
@@ -161,7 +172,11 @@ export default function JobOfferCalculator() {
     { Metric: "Relocation package after tax", Value: money(result.oneTimes.relocation) },
     { Metric: "Moving cost", Value: money(result.movingCost) },
     { Metric: "First-year difference", Value: signed(result.firstYearDifference) },
-    { Metric: "Break-even offer salary", Value: money(result.breakEvenSalary) },
+    { Metric: "Break-even offer salary, same total", Value: money(result.breakEvenSalary) },
+    { Metric: "Break-even offer salary, same spending money", Value: money(result.spendableBreakEven) },
+    { Metric: "Difference in money to spend, a year", Value: signed(result.spendableDifference) },
+    { Metric: "Difference in retirement and health savings, a year", Value: signed(result.savingsDifference) },
+    ...result.horizons.map((h) => ({ Metric: `Ahead after ${h.years} years (total, to spend)`, Value: `${signed(h.total)}, ${signed(h.spendable)}` })),
     { Metric: `Repayment if you leave after ${input.leaveAfterMonths} months`, Value: money(result.clawback.repay) },
   ];
   const handleExportCsv = () => downloadCsv("job-offer", exportRows);
@@ -195,13 +210,14 @@ export default function JobOfferCalculator() {
           {field("Your health premium ($/month)", f.premium, set("premium"), { tip: "Your share, assumed to come out of pay before tax." })}
           {field("Rent or mortgage ($/month)", f.housing, set("housing"), { placeholder: `${typicalRent(job.state, job.cityId)} (typical rent)`, tip: "Leave blank to use the Census median rent for the city, or for the state if you chose elsewhere." })}
         </div>
+        <AdvancedSection fields={f} onChange={(key, value) => set(key)(value)} field={field} labelCls={labelHeadCls} inputCls={inputCls} isOffer={title === "The offer"} />
       </div>
     );
   };
 
   return (
     <div className="text-slate-900 dark:text-slate-100">
-      <MobileResultBar targetId="offer-results" summary={ready ? `Offer: ${signed(result.yearlyDifference)} a year` : null} />
+      <MobileResultBar targetId="offer-results" summary={ready ? `Spend ${signed(result.spendableDifference / 12)}/mo, total ${signed(result.yearlyDifference)}/yr` : null} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* INPUTS */}
         <div className="space-y-3">
@@ -219,6 +235,11 @@ export default function JobOfferCalculator() {
               </label>
               {field("Other spending now ($/month)", other, setOther, { tip: "Everything except housing: food, transport, childcare and the rest." })}
               {field("Other spending after the move ($/month)", otherNew, setOtherNew, { placeholder: `${Math.round(scaledOtherSpending(input))} (scaled by prices)`, tip: "Leave blank to scale your current figure by the two places' price levels." })}
+              <label className="text-sm">
+                <div className={labelHeadCls}>Change in partner&apos;s take-home pay ($/year)<InfoTip text="Negative if the move costs your partner income, positive if they gain. Enter the after-tax change." /></div>
+                <input className={inputCls} type="number" inputMode="numeric" step="any" value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="0" />
+              </label>
+              {field("Rent rising above inflation (%/year)", housingRise, setHousingRise, { placeholder: "0", tip: "Used for the years ahead." })}
             </div>
           </div>
           <div className={cardCls}>
@@ -244,6 +265,7 @@ export default function JobOfferCalculator() {
                 </select>
               </label>
               {field("What if you leave after (months)", leave, setLeave)}
+              {field("Money you give up by leaving now ($)", forfeit, setForfeit, { placeholder: "0", tip: "Unvested 401(k) match, stock or a bonus you would lose by resigning." })}
             </div>
             <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
               <input type="checkbox" className="mt-1" checked={clawReloc} onChange={(e) => setClawReloc(e.target.checked)} />
@@ -259,15 +281,14 @@ export default function JobOfferCalculator() {
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">Enter both salaries to compare the offers.</div>
           ) : (
             <>
-              <div className={`rounded-2xl border p-5 ${better ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100" : "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100"}`} aria-live="polite">
-                <p className="text-base font-bold leading-snug">{answer}</p>
-                <p className="mt-2 text-sm leading-6">{breakEvenText}</p>
-              </div>
+              <Headline result={result} offerSalary={input.offer.salary} />
+              <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{answer}</p>
+              <YearsAhead horizons={result.horizons} offer={input.offer} />
 
               <div className={cardCls}>
                 <div className={cardHead}>Side by side, each year</div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[22rem] text-sm">
+                  <table className="w-full text-xs sm:text-sm">
                     <thead>
                       <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                         <th scope="col" className="py-1.5 pr-2 font-medium"><span className="sr-only">Item</span></th>
@@ -281,17 +302,17 @@ export default function JobOfferCalculator() {
                         const strong = label === "Take-home pay" || label === "Yearly value of the job";
                         return (
                           <tr key={label} className={`border-t border-slate-100 dark:border-slate-800 ${strong ? "font-semibold text-slate-900 dark:text-slate-100" : ""}`}>
-                            <th scope="row" className="py-1.5 pr-2 text-left font-medium">{label}</th>
-                            <td className="py-1.5 pr-2 text-right">{money(a)}</td>
-                            <td className="py-1.5 pr-2 text-right">{money(b)}</td>
-                            <td className={`py-1.5 text-right ${b - a > 0.5 ? "text-emerald-700 dark:text-emerald-300" : b - a < -0.5 ? "text-rose-700 dark:text-rose-300" : ""}`}>{Math.abs(b - a) < 0.5 ? money(0) : signed(b - a)}</td>
+                            <th scope="row" className="py-1.5 pr-1 text-left font-medium">{label}</th>
+                            <td className="whitespace-nowrap py-1.5 pr-1 text-right sm:pr-2">{money(a + 0)}</td>
+                            <td className="whitespace-nowrap py-1.5 pr-1 text-right sm:pr-2">{money(b + 0)}</td>
+                            <td className={`whitespace-nowrap py-1.5 text-right ${b - a > 0.5 ? "text-emerald-700 dark:text-emerald-300" : b - a < -0.5 ? "text-rose-700 dark:text-rose-300" : ""}`}>{Math.abs(b - a) < 0.5 ? money(0) : signed(b - a)}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Yearly value is what is left after living costs, plus your 401(k) contribution and the match. {TAX_YEAR} tax rules; annual liability, not paycheck withholding.</p>
+                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Yearly value is the money left to spend, plus retirement and health savings and stock after tax. {TAX_YEAR} tax rules; annual liability, not paycheck withholding.</p>
               </div>
 
               <div className={cardCls}>
@@ -301,10 +322,11 @@ export default function JobOfferCalculator() {
                     ["Signing bonus after tax", money(result.oneTimes.signing)],
                     [relocTax === "taxable" ? "Relocation package after tax" : "Relocation package you keep", money(result.oneTimes.relocation)],
                     ["Your moving cost", `-${money(result.movingCost)}`],
+                    ...(num(forfeit) > 0 ? [["Money you give up by leaving", `-${money(num(forfeit))}`] as const] : []),
                     ["Yearly difference", signed(result.yearlyDifference)],
                   ] as const).map(([k, v]) => <div key={k} className="flex justify-between gap-3"><span>{k}</span><span className="font-semibold text-slate-900 dark:text-slate-100">{v}</span></div>)}
                   <div className="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">First year compared with staying</span><span className="font-bold text-slate-900 dark:text-slate-100">{signed(result.firstYearDifference)}</span></div>
-                  <div className="flex justify-between gap-3"><span>Moving cost not covered is recovered</span><span className="font-semibold text-slate-900 dark:text-slate-100">{result.paybackMonths === null ? "Never, on these numbers" : result.paybackMonths === 0 ? "Right away" : `In about ${Math.ceil(result.paybackMonths)} months`}</span></div>
+                  <div className="flex justify-between gap-3"><span>Costs not covered are recovered</span><span className="font-semibold text-slate-900 dark:text-slate-100">{result.paybackMonths === null ? "Never, on these numbers" : result.paybackMonths === 0 ? "Right away" : `In about ${Math.ceil(result.paybackMonths)} ${Math.ceil(result.paybackMonths) === 1 ? "month" : "months"}`}</span></div>
                 </div>
               </div>
 
@@ -329,6 +351,8 @@ export default function JobOfferCalculator() {
                   </>
                 )}
               </div>
+
+              <NotInTotals current={input.current} offer={input.offer} />
 
               <div data-next-step className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-sm text-slate-700 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-slate-300">
                 <p><span className="font-semibold text-slate-900 dark:text-white">Next: check the moving cost.</span> Compare a rental truck, a container and movers for this route.</p>
