@@ -10,6 +10,7 @@ import {
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // UTILITIES
@@ -99,6 +100,11 @@ function InfoTip({ text }: { text: string }) {
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  income: "85000", debts: "300", down: "20", rate: "6.5", term: "30", tax: "1.1", insurance: "140", hoa: "0",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
@@ -107,16 +113,16 @@ export default function HousingAffordabilityCalculator() {
 
   const [mode, setMode] = useState<Mode>("rent");
 
-  const [annualIncome, setAnnualIncome] = useState<string>("85000");
-  const [otherMonthlyDebts, setOtherMonthlyDebts] = useState<string>("300");
+  const [annualIncome, setAnnualIncome] = useState<string>(STARTING.income);
+  const [otherMonthlyDebts, setOtherMonthlyDebts] = useState<string>(STARTING.debts);
 
   const [stateCode, setStateCode] = useState<string>("");
-  const [downPct, setDownPct] = useState<string>("20");
-  const [ratePct, setRatePct] = useState<string>("6.5");
-  const [termYears, setTermYears] = useState<string>("30");
-  const [propertyTaxPct, setPropertyTaxPct] = useState<string>("1.1");
-  const [insuranceMonthly, setInsuranceMonthly] = useState<string>("140");
-  const [hoaMonthly, setHoaMonthly] = useState<string>("0");
+  const [downPct, setDownPct] = useState<string>(STARTING.down);
+  const [ratePct, setRatePct] = useState<string>(STARTING.rate);
+  const [termYears, setTermYears] = useState<string>(STARTING.term);
+  const [propertyTaxPct, setPropertyTaxPct] = useState<string>(STARTING.tax);
+  const [insuranceMonthly, setInsuranceMonthly] = useState<string>(STARTING.insurance);
+  const [hoaMonthly, setHoaMonthly] = useState<string>(STARTING.hoa);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -131,15 +137,8 @@ export default function HousingAffordabilityCalculator() {
     const vMode = qs.get("mode");
     if (vMode === "rent" || vMode === "buy") setMode(vMode);
 
-    const vIncome = qs.get("income"); if (vIncome) setAnnualIncome(vIncome);
-    const vDebts = qs.get("debts"); if (vDebts) setOtherMonthlyDebts(vDebts);
+    readShared(qs, [["income", setAnnualIncome], ["debts", setOtherMonthlyDebts], ["down", setDownPct], ["rate", setRatePct], ["term", setTermYears], ["tax", setPropertyTaxPct], ["insurance", setInsuranceMonthly], ["hoa", setHoaMonthly]]);
     const vState = qs.get("state"); if (vState) setStateCode(vState);
-    const vDown = qs.get("down"); if (vDown) setDownPct(vDown);
-    const vRate = qs.get("rate"); if (vRate) setRatePct(vRate);
-    const vTerm = qs.get("term"); if (vTerm) setTermYears(vTerm);
-    const vTax = qs.get("tax"); if (vTax) setPropertyTaxPct(vTax);
-    const vIns = qs.get("insurance"); if (vIns) setInsuranceMonthly(vIns);
-    const vHoa = qs.get("hoa"); if (vHoa) setHoaMonthly(vHoa);
   }, []);
 
   // ── QS SYNC ──────────────────────────────────────────────────────────
@@ -147,16 +146,16 @@ export default function HousingAffordabilityCalculator() {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
     qs.set("mode", mode);
-    if (annualIncome) qs.set("income", annualIncome);
-    if (otherMonthlyDebts) qs.set("debts", otherMonthlyDebts);
+    setShared(qs, "income", annualIncome, STARTING.income);
+    setShared(qs, "debts", otherMonthlyDebts, STARTING.debts);
     if (mode === "buy") {
       if (stateCode) qs.set("state", stateCode);
-      if (downPct) qs.set("down", downPct);
-      if (ratePct) qs.set("rate", ratePct);
-      if (termYears) qs.set("term", termYears);
-      if (propertyTaxPct) qs.set("tax", propertyTaxPct);
-      if (insuranceMonthly) qs.set("insurance", insuranceMonthly);
-      if (hoaMonthly) qs.set("hoa", hoaMonthly);
+      setShared(qs, "down", downPct, STARTING.down);
+      setShared(qs, "rate", ratePct, STARTING.rate);
+      setShared(qs, "term", termYears, STARTING.term);
+      setShared(qs, "tax", propertyTaxPct, STARTING.tax);
+      setShared(qs, "insurance", insuranceMonthly, STARTING.insurance);
+      setShared(qs, "hoa", hoaMonthly, STARTING.hoa);
     }
     setQS(qs);
   }, [mode, annualIncome, otherMonthlyDebts, stateCode, downPct, ratePct, termYears, propertyTaxPct, insuranceMonthly, hoaMonthly]);

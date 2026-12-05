@@ -13,6 +13,7 @@ import { monthlyDepositFactor } from "../lib/depositTiming";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { setShared } from "../lib/shareParams";
 
 // Employee elective deferral limits (base + catch-up) from src/lib/taxYear2026.ts (IRS Notice 2025-67).
 // Not modeled: the Roth-only catch-up rule for prior-year wages above the IRS threshold.
@@ -66,25 +67,30 @@ function FanTooltip({ active, payload }: { active?: boolean; payload?: Array<{ p
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  salary: "100000", your: "10", match: "50", cap: "6", balance: "25000", age: "35", retire: "65", return: "7", inflation: "3", vol: "13",
+};
+
 export default function Retirement401kCalculator() {
   const hasMounted = useRef(false);
 
-  const [salary, setSalary] = useState("100000");
-  const [yourContribPct, setYourContribPct] = useState("10");
-  const [employerMatchPct, setEmployerMatchPct] = useState("50");
-  const [employerCapPct, setEmployerCapPct] = useState("6");
-  const [currentBalance, setCurrentBalance] = useState("25000");
-  const [age, setAge] = useState("35");
-  const [retirementAge, setRetirementAge] = useState("65");
-  const [expectedReturnPct, setExpectedReturnPct] = useState("7");
-  const [inflationPct, setInflationPct] = useState("3");
+  const [salary, setSalary] = useState(STARTING.salary);
+  const [yourContribPct, setYourContribPct] = useState(STARTING.your);
+  const [employerMatchPct, setEmployerMatchPct] = useState(STARTING.match);
+  const [employerCapPct, setEmployerCapPct] = useState(STARTING.cap);
+  const [currentBalance, setCurrentBalance] = useState(STARTING.balance);
+  const [age, setAge] = useState(STARTING.age);
+  const [retirementAge, setRetirementAge] = useState(STARTING.retire);
+  const [expectedReturnPct, setExpectedReturnPct] = useState(STARTING.return);
+  const [inflationPct, setInflationPct] = useState(STARTING.inflation);
   const [adjustForInflation, setAdjustForInflation] = useState(true);
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("ca");
 
   const [viewMode, setViewMode] = useState<"average" | "montecarlo">("average");
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("balanced");
-  const [customVolatilityPct, setCustomVolatilityPct] = useState("13");
+  const [customVolatilityPct, setCustomVolatilityPct] = useState(STARTING.vol);
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
   const nz = (v: string) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
@@ -105,7 +111,7 @@ export default function Retirement401kCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    const set = (k: string, v: string) => { if (v) qs.set(k, v); };
+    const set = (k: keyof typeof STARTING, v: string) => setShared(qs, k, v, STARTING[k]);
     set("salary", salary); set("your", yourContribPct); set("match", employerMatchPct); set("cap", employerCapPct);
     set("balance", currentBalance); set("age", age); set("retire", retirementAge); set("return", expectedReturnPct);
     if (adjustForInflation) set("inflation", inflationPct); else qs.set("real", "0");

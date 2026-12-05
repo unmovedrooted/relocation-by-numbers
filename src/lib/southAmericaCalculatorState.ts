@@ -36,7 +36,7 @@ export type SouthAmericaCalculatorInitialState = {
   scenarioContract: ReturnType<typeof getSouthAmericaScenarioContract>;
 };
 
-const defaults: Omit<SouthAmericaCalculatorInitialState, "scenarioContract"> = {
+export const SOUTH_AMERICA_DEFAULT_STATE: Omit<SouthAmericaCalculatorInitialState, "scenarioContract"> = {
   mode: "working", salary: "150000", retirementIncome: "70000", filing: "single",
   fromCountry: "US", toCountry: "CO", fromCityCode: "US-NYC", toCityCode: "CO-MDE",
   currencyDisplay: "USD", salaryType: "remote", adults: "1", children: "0",
@@ -54,7 +54,7 @@ export function createSouthAmericaInitialState(
   cityBelongsToCountry: (cityCode: string, countryCode: string) => boolean,
 ): SouthAmericaCalculatorInitialState {
   const state: SouthAmericaCalculatorInitialState = {
-    ...defaults,
+    ...SOUTH_AMERICA_DEFAULT_STATE,
     scenarioContract: getSouthAmericaScenarioContract(params),
   };
 
@@ -62,17 +62,19 @@ export function createSouthAmericaInitialState(
     const value = params.get(key) as T | null;
     return value !== null && allowed.includes(value) ? value : fallback;
   };
-  const raw = (key: string, fallback: string) => params.get(key) || fallback;
+  // A choice cannot be blank; an amount or count can, when the visitor cleared it.
+  const choice = (key: string, fallback: string) => params.get(key) || fallback;
+  const raw = (key: string, fallback: string) => params.get(key) ?? fallback;
 
   state.mode = enumValue("mode", ["working", "retired"], state.mode);
   state.filing = enumValue("filing", ["single", "married"], state.filing);
-  state.fromCountry = raw("fromCountry", state.fromCountry);
+  state.fromCountry = choice("fromCountry", state.fromCountry);
   const requestedToCountry = params.get("toCountry");
   state.toCountry = requestedToCountry && isSouthAmericaCountry(requestedToCountry)
     ? requestedToCountry
     : state.toCountry;
-  state.fromCityCode = raw("fromCityCode", state.fromCityCode);
-  state.toCityCode = raw("toCityCode", state.toCityCode);
+  state.fromCityCode = choice("fromCityCode", state.fromCityCode);
+  state.toCityCode = choice("toCityCode", state.toCityCode);
   if (!cityBelongsToCountry(state.fromCityCode, state.fromCountry)) {
     state.fromCityCode = firstCityForCountry(state.fromCountry);
   }

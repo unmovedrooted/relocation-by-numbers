@@ -9,6 +9,7 @@ import { monthlyDepositFactor } from "../lib/depositTiming";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { setShared } from "../lib/shareParams";
 
 function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
@@ -59,19 +60,24 @@ function GrowthTooltip({ active, payload }: { active?: boolean; payload?: Array<
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  initial: "10000", monthly: "500", return: "7", years: "30", inflation: "3", vol: "13",
+};
+
 export default function InvestmentCalculator() {
   const hasMounted = useRef(false);
 
-  const [initialAmount, setInitialAmount] = useState("10000");
-  const [monthlyContribution, setMonthlyContribution] = useState("500");
-  const [annualReturnPct, setAnnualReturnPct] = useState("7");
-  const [years, setYears] = useState("30");
+  const [initialAmount, setInitialAmount] = useState(STARTING.initial);
+  const [monthlyContribution, setMonthlyContribution] = useState(STARTING.monthly);
+  const [annualReturnPct, setAnnualReturnPct] = useState(STARTING.return);
+  const [years, setYears] = useState(STARTING.years);
   const [adjustForInflation, setAdjustForInflation] = useState(false);
-  const [inflationPct, setInflationPct] = useState("3");
+  const [inflationPct, setInflationPct] = useState(STARTING.inflation);
 
   const [viewMode, setViewMode] = useState<"average" | "montecarlo">("average");
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("balanced");
-  const [customVolatilityPct, setCustomVolatilityPct] = useState("13");
+  const [customVolatilityPct, setCustomVolatilityPct] = useState(STARTING.vol);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -94,13 +100,13 @@ export default function InvestmentCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (initialAmount) qs.set("initial", initialAmount);
-    if (monthlyContribution) qs.set("monthly", monthlyContribution);
-    if (annualReturnPct) qs.set("return", annualReturnPct);
-    if (years) qs.set("years", years);
-    if (adjustForInflation) { qs.set("real", "1"); if (inflationPct) qs.set("inflation", inflationPct); }
+    setShared(qs, "initial", initialAmount, STARTING.initial);
+    setShared(qs, "monthly", monthlyContribution, STARTING.monthly);
+    setShared(qs, "return", annualReturnPct, STARTING.return);
+    setShared(qs, "years", years, STARTING.years);
+    if (adjustForInflation) { qs.set("real", "1"); setShared(qs, "inflation", inflationPct, STARTING.inflation); }
     qs.set("view", viewMode);
-    if (viewMode === "montecarlo") { qs.set("risk", riskLevel); if (riskLevel === "custom" && customVolatilityPct) qs.set("vol", customVolatilityPct); }
+    if (viewMode === "montecarlo") { qs.set("risk", riskLevel); if (riskLevel === "custom") setShared(qs, "vol", customVolatilityPct, STARTING.vol); }
     setQS(qs);
   }, [initialAmount, monthlyContribution, annualReturnPct, years, adjustForInflation, inflationPct, viewMode, riskLevel, customVolatilityPct]);
 

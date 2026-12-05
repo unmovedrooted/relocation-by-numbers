@@ -37,6 +37,7 @@ import { USD_TO_LOCAL, COUNTRY_CURRENCY } from "@/lib/internationalFx";
 import AdSlot from "./AdSlot";
 import { estimateMortgageMonthly } from "@/lib/mortgage";
 import { estimateHomePriceFromRent, DEFAULT_TAX_INSURANCE_PCT } from "@/lib/compareEngines/homePrice";
+import { readShared, setShared } from "../lib/shareParams";
 
 // FX_FALLBACK is intentionally empty, all supported country codes should be
 // in USD_TO_LOCAL in internationalFx.ts. If a code is missing there, add it
@@ -157,16 +158,23 @@ function CostConfidenceBadge({ hasCityDefaults }: { hasCityDefaults: boolean }) 
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  salary: "150000", retirement: "70000", adults: "1", children: "0", rent: "2200", deposit: "2200", firstRent: "2200", lastRent: "0", buyDown: "20", buyRate: "7", buyTerm: "30", groceries: "556", utilities: "238", transport: "260", healthcare: "190", visa: "250", flight: "650", shipping: "400", tempStay: "1800", admin: "300", furniture: "1200", emergency: "5000", savings: "25000", carCost: "350",
+};
+
 export default function InternationalRelocationCalculator() {
   const hasMounted = useRef(false);
   const [qsHydrated, setQsHydrated] = useState(false);
+  // Puts a link's own figures back after the destination's estimates have loaded over them.
+  const restoreLinkFigures = useRef<(() => void) | null>(null);
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
   const [taxNotesExpanded, setTaxNotesExpanded] = useState(false);
   const [howCalcExpanded, setHowCalcExpanded] = useState(false);
 
   const [mode, setMode] = useState<Mode>("working");
-  const [salary, setSalary] = useState<string>("150000");
-  const [retirementIncome, setRetirementIncome] = useState<string>("70000");
+  const [salary, setSalary] = useState<string>(STARTING.salary);
+  const [retirementIncome, setRetirementIncome] = useState<string>(STARTING.retirement);
   const [filing, setFiling] = useState<FilingStatus>("single");
 
   const [fromCountry, setFromCountry] = useState<string>("US");
@@ -176,8 +184,8 @@ export default function InternationalRelocationCalculator() {
 
   const [currencyDisplay, setCurrencyDisplay] = useState<CurrencyDisplay>("USD");
   const [salaryType, setSalaryType] = useState<SalaryType>("remote");
-  const [adults, setAdults] = useState<string>("1");
-  const [children, setChildren] = useState<string>("0");
+  const [adults, setAdults] = useState<string>(STARTING.adults);
+  const [children, setChildren] = useState<string>(STARTING.children);
 
   const [conditionalAnswers, setConditionalAnswers] = useState<Record<string, string>>({});
   // Someone leaving the U.S. is most likely still a U.S. taxpayer abroad, so that question starts on Yes (they can change it).
@@ -186,35 +194,35 @@ export default function InternationalRelocationCalculator() {
     [fromCountry, conditionalAnswers],
   );
 
-  const [destinationRent, setDestinationRent] = useState<string>("2200");
-  const [depositRequired, setDepositRequired] = useState<string>("2200");
-  const [firstMonthRent, setFirstMonthRent] = useState<string>("2200");
-  const [lastMonthRent, setLastMonthRent] = useState<string>("0");
+  const [destinationRent, setDestinationRent] = useState<string>(STARTING.rent);
+  const [depositRequired, setDepositRequired] = useState<string>(STARTING.deposit);
+  const [firstMonthRent, setFirstMonthRent] = useState<string>(STARTING.firstRent);
+  const [lastMonthRent, setLastMonthRent] = useState<string>(STARTING.lastRent);
   const [furnished, setFurnished] = useState<FurnishedType>("unfurnished");
   const [utilitiesIncluded, setUtilitiesIncluded] = useState<YesNo>("no");
 
   // Fix #2: These are now editable inputs shown in the living costs section
-  const [groceries, setGroceries] = useState<string>("556");
-  const [utilities, setUtilities] = useState<string>("238");
-  const [transportation, setTransportation] = useState<string>("260");
-  const [healthcare, setHealthcare] = useState<string>("190");
+  const [groceries, setGroceries] = useState<string>(STARTING.groceries);
+  const [utilities, setUtilities] = useState<string>(STARTING.utilities);
+  const [transportation, setTransportation] = useState<string>(STARTING.transport);
+  const [healthcare, setHealthcare] = useState<string>(STARTING.healthcare);
 
-  const [visaCost, setVisaCost] = useState<string>("250");
-  const [flightCost, setFlightCost] = useState<string>("650");
-  const [shippingCost, setShippingCost] = useState<string>("400");
-  const [temporaryStay, setTemporaryStay] = useState<string>("1800");
-  const [adminFees, setAdminFees] = useState<string>("300");
-  const [furnitureSetup, setFurnitureSetup] = useState<string>("1200");
-  const [emergencyCashBuffer, setEmergencyCashBuffer] = useState<string>("5000");
-  const [currentSavings, setCurrentSavings] = useState<string>("25000");
+  const [visaCost, setVisaCost] = useState<string>(STARTING.visa);
+  const [flightCost, setFlightCost] = useState<string>(STARTING.flight);
+  const [shippingCost, setShippingCost] = useState<string>(STARTING.shipping);
+  const [temporaryStay, setTemporaryStay] = useState<string>(STARTING.tempStay);
+  const [adminFees, setAdminFees] = useState<string>(STARTING.admin);
+  const [furnitureSetup, setFurnitureSetup] = useState<string>(STARTING.furniture);
+  const [emergencyCashBuffer, setEmergencyCashBuffer] = useState<string>(STARTING.emergency);
+  const [currentSavings, setCurrentSavings] = useState<string>(STARTING.savings);
   const [needCar, setNeedCar] = useState<YesNo>("no");
   // Fix #6: Editable car cost
-  const [carCostMonthly, setCarCostMonthly] = useState<string>("350");
+  const [carCostMonthly, setCarCostMonthly] = useState<string>(STARTING.carCost);
 
   const [housingMode, setHousingMode] = useState<HousingMode>("rent");
-  const [buyDownPct, setBuyDownPct] = useState<string>("20");
-  const [buyRatePct, setBuyRatePct] = useState<string>("7");
-  const [buyTermYears, setBuyTermYears] = useState<string>("30");
+  const [buyDownPct, setBuyDownPct] = useState<string>(STARTING.buyDown);
+  const [buyRatePct, setBuyRatePct] = useState<string>(STARTING.buyRate);
+  const [buyTermYears, setBuyTermYears] = useState<string>(STARTING.buyTerm);
 
   const originCurrency = COUNTRY_TO_CURRENCY[fromCountry] ?? "USD";
   const destCurrency   = COUNTRY_TO_CURRENCY[toCountry]   ?? "USD";
@@ -283,6 +291,14 @@ export default function InternationalRelocationCalculator() {
     setEmergencyCashBuffer(String(d.startupCosts.emergencyBuffer));
   }, [selectedCityDefaults, qsHydrated]);
 
+  // A link's destination loads its estimates like any other, so the link's own figures go back on once that destination has settled.
+  useEffect(() => {
+    if (!qsHydrated || !restoreLinkFigures.current) return;
+    if (toCities.length > 0 && !toCities.some((c) => c.code === toCityCode)) return;
+    restoreLinkFigures.current();
+    restoreLinkFigures.current = null;
+  }, [qsHydrated, toCities, toCityCode]);
+
   useEffect(() => {
     const qs = getQS();
     const vMode = qs.get("mode"); if (vMode === "working" || vMode === "retired") setMode(vMode);
@@ -291,18 +307,11 @@ export default function InternationalRelocationCalculator() {
     const vToCountry = qs.get("toCountry"); if (vToCountry) setToCountry(vToCountry);
     const vFromCityCode = qs.get("fromCityCode"); if (vFromCityCode) setFromCityCode(vFromCityCode);
     const vToCityCode = qs.get("toCityCode"); if (vToCityCode) setToCityCode(vToCityCode);
-    const vSalary = qs.get("salary"); if (vSalary) setSalary(vSalary);
-    const vRetirement = qs.get("retirement"); if (vRetirement) setRetirementIncome(vRetirement);
+    readShared(qs, [["salary", setSalary], ["retirement", setRetirementIncome], ["adults", setAdults], ["children", setChildren], ["rent", setDestinationRent], ["deposit", setDepositRequired], ["firstRent", setFirstMonthRent], ["lastRent", setLastMonthRent], ["buyDown", setBuyDownPct], ["buyRate", setBuyRatePct], ["buyTerm", setBuyTermYears]]);
     const vCurrency = qs.get("currency") as CurrencyDisplay | null;
     if (vCurrency === "USD" || vCurrency === "CURRENT" || vCurrency === "DESTINATION") setCurrencyDisplay(vCurrency);
     const vSalaryType = qs.get("salaryType") as SalaryType | null;
     if (vSalaryType === "remote" || vSalaryType === "local" || vSalaryType === "freelance") setSalaryType(vSalaryType);
-    const vAdults = qs.get("adults"); if (vAdults) setAdults(vAdults);
-    const vChildren = qs.get("children"); if (vChildren) setChildren(vChildren);
-    const vRent = qs.get("rent"); if (vRent) setDestinationRent(vRent);
-    const vDeposit = qs.get("deposit"); if (vDeposit) setDepositRequired(vDeposit);
-    const vFirst = qs.get("firstRent"); if (vFirst) setFirstMonthRent(vFirst);
-    const vLast = qs.get("lastRent"); if (vLast) setLastMonthRent(vLast);
     const vFurnished = qs.get("furnished") as FurnishedType | null;
     if (vFurnished === "furnished" || vFurnished === "unfurnished") setFurnished(vFurnished);
     const vUtilIncl = qs.get("utilIncl") as YesNo | null;
@@ -314,15 +323,16 @@ export default function InternationalRelocationCalculator() {
       ["furniture", setFurnitureSetup], ["emergency", setEmergencyCashBuffer], ["savings", setCurrentSavings],
       ["carCost", setCarCostMonthly],
     ];
-    for (const [key, setter] of fields) { const val = qs.get(key); if (val) setter(val); }
+    readShared(qs, fields);
     const vCar = qs.get("car") as YesNo | null; if (vCar === "yes" || vCar === "no") setNeedCar(vCar);
     const vHousingMode = qs.get("housingMode") as HousingMode | null;
     if (vHousingMode === "rent" || vHousingMode === "buy") setHousingMode(vHousingMode);
-    const vBuyDown = qs.get("buyDown"); if (vBuyDown) setBuyDownPct(vBuyDown);
-    const vBuyRate = qs.get("buyRate"); if (vBuyRate) setBuyRatePct(vBuyRate);
-    const vBuyTerm = qs.get("buyTerm"); if (vBuyTerm) setBuyTermYears(vBuyTerm);
     const vTaxAnswers = qs.get("taxAnswers");
     if (vTaxAnswers) { try { const parsed = JSON.parse(vTaxAnswers); if (typeof parsed === "object" && parsed !== null) setConditionalAnswers(parsed); } catch {} }
+    restoreLinkFigures.current = () => {
+      readShared(qs, [["rent", setDestinationRent], ["deposit", setDepositRequired], ["firstRent", setFirstMonthRent], ["lastRent", setLastMonthRent], ...fields]);
+      if (vUtilIncl === "yes" || vUtilIncl === "no") setUtilitiesIncluded(vUtilIncl);
+    };
     setQsHydrated(true);
   }, []);
 
@@ -333,23 +343,23 @@ export default function InternationalRelocationCalculator() {
     qs.set("fromCountry", fromCountry); qs.set("toCountry", toCountry);
     if (fromCityCode) qs.set("fromCityCode", fromCityCode);
     if (toCityCode) qs.set("toCityCode", toCityCode);
-    if (salary) qs.set("salary", salary);
-    if (retirementIncome) qs.set("retirement", retirementIncome);
+    setShared(qs, "salary", salary, STARTING.salary);
+    setShared(qs, "retirement", retirementIncome, STARTING.retirement);
     qs.set("currency", currencyDisplay); qs.set("salaryType", salaryType);
-    if (adults) qs.set("adults", adults); if (children) qs.set("children", children);
-    if (destinationRent) qs.set("rent", destinationRent);
-    if (depositRequired) qs.set("deposit", depositRequired);
-    if (firstMonthRent) qs.set("firstRent", firstMonthRent);
-    if (lastMonthRent) qs.set("lastRent", lastMonthRent);
+    setShared(qs, "adults", adults, STARTING.adults); setShared(qs, "children", children, STARTING.children);
+    setShared(qs, "rent", destinationRent, STARTING.rent);
+    setShared(qs, "deposit", depositRequired, STARTING.deposit);
+    setShared(qs, "firstRent", firstMonthRent, STARTING.firstRent);
+    setShared(qs, "lastRent", lastMonthRent, STARTING.lastRent);
     qs.set("furnished", furnished); qs.set("utilIncl", utilitiesIncluded);
-    if (groceries) qs.set("groceries", groceries); if (utilities) qs.set("utilities", utilities);
-    if (transportation) qs.set("transport", transportation); if (healthcare) qs.set("healthcare", healthcare);
-    if (visaCost) qs.set("visa", visaCost); if (flightCost) qs.set("flight", flightCost);
-    if (shippingCost) qs.set("shipping", shippingCost); if (temporaryStay) qs.set("tempStay", temporaryStay);
-    if (adminFees) qs.set("admin", adminFees); if (furnitureSetup) qs.set("furniture", furnitureSetup);
-    if (emergencyCashBuffer) qs.set("emergency", emergencyCashBuffer);
-    if (currentSavings) qs.set("savings", currentSavings);
-    if (carCostMonthly) qs.set("carCost", carCostMonthly);
+    setShared(qs, "groceries", groceries, STARTING.groceries); setShared(qs, "utilities", utilities, STARTING.utilities);
+    setShared(qs, "transport", transportation, STARTING.transport); setShared(qs, "healthcare", healthcare, STARTING.healthcare);
+    setShared(qs, "visa", visaCost, STARTING.visa); setShared(qs, "flight", flightCost, STARTING.flight);
+    setShared(qs, "shipping", shippingCost, STARTING.shipping); setShared(qs, "tempStay", temporaryStay, STARTING.tempStay);
+    setShared(qs, "admin", adminFees, STARTING.admin); setShared(qs, "furniture", furnitureSetup, STARTING.furniture);
+    setShared(qs, "emergency", emergencyCashBuffer, STARTING.emergency);
+    setShared(qs, "savings", currentSavings, STARTING.savings);
+    setShared(qs, "carCost", carCostMonthly, STARTING.carCost);
     qs.set("car", needCar);
     const answersJson = JSON.stringify(conditionalAnswers);
     if (answersJson !== "{}") qs.set("taxAnswers", answersJson);

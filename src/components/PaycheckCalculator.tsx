@@ -10,6 +10,7 @@ import TaxAssumptionsNote from "./TaxAssumptionsNote";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // Take-home paycheck calculator. Reuses the site's verified federal + FICA +
@@ -68,18 +69,23 @@ function InfoTip({ text }: { text: string }) {
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  salary: "75000", rate: "30", hours: "40", k401: "0",
+};
+
 export default function PaycheckCalculator() {
   const hasMounted = useRef(false);
 
   const [payType, setPayType] = useState<PayType>("salary");
-  const [annualSalary, setAnnualSalary] = useState<string>("75000");
-  const [hourlyRate, setHourlyRate] = useState<string>("30");
-  const [hoursPerWeek, setHoursPerWeek] = useState<string>("40");
+  const [annualSalary, setAnnualSalary] = useState<string>(STARTING.salary);
+  const [hourlyRate, setHourlyRate] = useState<string>(STARTING.rate);
+  const [hoursPerWeek, setHoursPerWeek] = useState<string>(STARTING.hours);
   const [frequency, setFrequency] = useState<Frequency>("biweekly");
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("ca");
   const [cityId, setCityId] = useState<string>("");
-  const [k401Pct, setK401Pct] = useState<string>("0");
+  const [k401Pct, setK401Pct] = useState<string>(STARTING.k401);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -91,27 +97,24 @@ export default function PaycheckCalculator() {
   useEffect(() => {
     const qs = getQS();
     const vType = qs.get("type"); if (vType === "salary" || vType === "hourly") setPayType(vType);
-    const vSalary = qs.get("salary"); if (vSalary) setAnnualSalary(vSalary);
-    const vRate = qs.get("rate"); if (vRate) setHourlyRate(vRate);
-    const vHours = qs.get("hours"); if (vHours) setHoursPerWeek(vHours);
+    readShared(qs, [["salary", setAnnualSalary], ["rate", setHourlyRate], ["hours", setHoursPerWeek], ["k401", setK401Pct]]);
     const vFreq = qs.get("freq"); if (vFreq && vFreq in FREQUENCIES) setFrequency(vFreq as Frequency);
     const vFiling = qs.get("filing") as FilingStatus | null; if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
     const vState = qs.get("state"); if (vState) setState(vState as StateCode);
     const vCity = qs.get("city"); if (vCity) setCityId(vCity);
-    const vK = qs.get("k401"); if (vK) setK401Pct(vK);
   }, []);
 
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
     qs.set("type", payType);
-    if (payType === "salary") { if (annualSalary) qs.set("salary", annualSalary); }
-    else { if (hourlyRate) qs.set("rate", hourlyRate); if (hoursPerWeek) qs.set("hours", hoursPerWeek); }
+    if (payType === "salary") { setShared(qs, "salary", annualSalary, STARTING.salary); }
+    else { setShared(qs, "rate", hourlyRate, STARTING.rate); setShared(qs, "hours", hoursPerWeek, STARTING.hours); }
     qs.set("freq", frequency);
     qs.set("filing", filing);
     qs.set("state", state);
     if (cityId) qs.set("city", cityId);
-    if (k401Pct) qs.set("k401", k401Pct);
+    setShared(qs, "k401", k401Pct, STARTING.k401);
     setQS(qs);
   }, [payType, annualSalary, hourlyRate, hoursPerWeek, frequency, filing, state, cityId, k401Pct]);
 

@@ -11,6 +11,7 @@ import { CONTRIBUTION_LIMITS_2026, TAX_YEAR } from "../lib/taxYear2026";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // IRS figures for the tax year in src/lib/taxYear2026.ts (Rev. Proc. 2025-19, Pub. 969).
@@ -116,24 +117,29 @@ function projectBalance(startBalance: number, annualContribution: number, effect
   return { finalBalance: balance, totalContributed };
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  age: "35", yourContrib: String(HSA_LIMITS.family), employerContrib: "0", balance: "5000", income: "95000", return: "7", years: "20",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
 export default function HsaCalculator() {
   const hasMounted = useRef(false);
 
-  const [age, setAge] = useState<string>("35");
+  const [age, setAge] = useState<string>(STARTING.age);
   const [coverageType, setCoverageType] = useState<CoverageType>("family");
-  const [yourContribution, setYourContribution] = useState<string>(String(HSA_LIMITS.family));
-  const [employerContribution, setEmployerContribution] = useState<string>("0");
-  const [currentBalance, setCurrentBalance] = useState<string>("5000");
+  const [yourContribution, setYourContribution] = useState<string>(STARTING.yourContrib);
+  const [employerContribution, setEmployerContribution] = useState<string>(STARTING.employerContrib);
+  const [currentBalance, setCurrentBalance] = useState<string>(STARTING.balance);
 
-  const [grossAnnualIncome, setGrossAnnualIncome] = useState<string>("95000");
+  const [grossAnnualIncome, setGrossAnnualIncome] = useState<string>(STARTING.income);
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("ca");
 
-  const [expectedReturnPct, setExpectedReturnPct] = useState<string>("7");
-  const [yearsToGrow, setYearsToGrow] = useState<string>("20");
+  const [expectedReturnPct, setExpectedReturnPct] = useState<string>(STARTING.return);
+  const [yearsToGrow, setYearsToGrow] = useState<string>(STARTING.years);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -145,34 +151,28 @@ export default function HsaCalculator() {
   // ── QS HYDRATION ─────────────────────────────────────────────────────
   useEffect(() => {
     const qs = getQS();
-    const vAge = qs.get("age"); if (vAge) setAge(vAge);
+    readShared(qs, [["age", setAge], ["yourContrib", setYourContribution], ["employerContrib", setEmployerContribution], ["balance", setCurrentBalance], ["income", setGrossAnnualIncome], ["return", setExpectedReturnPct], ["years", setYearsToGrow]]);
     const vCoverage = qs.get("coverage");
     if (vCoverage === "self" || vCoverage === "family") setCoverageType(vCoverage);
-    const vYourContrib = qs.get("yourContrib"); if (vYourContrib) setYourContribution(vYourContrib);
-    const vEmployerContrib = qs.get("employerContrib"); if (vEmployerContrib) setEmployerContribution(vEmployerContrib);
-    const vBalance = qs.get("balance"); if (vBalance) setCurrentBalance(vBalance);
-    const vIncome = qs.get("income"); if (vIncome) setGrossAnnualIncome(vIncome);
     const vFiling = qs.get("filing") as FilingStatus | null;
     if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
     const vState = qs.get("state"); if (vState) setState(vState as StateCode);
-    const vReturn = qs.get("return"); if (vReturn) setExpectedReturnPct(vReturn);
-    const vYears = qs.get("years"); if (vYears) setYearsToGrow(vYears);
   }, []);
 
   // ── QS SYNC ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (age) qs.set("age", age);
+    setShared(qs, "age", age, STARTING.age);
     qs.set("coverage", coverageType);
-    if (yourContribution) qs.set("yourContrib", yourContribution);
-    if (employerContribution) qs.set("employerContrib", employerContribution);
-    if (currentBalance) qs.set("balance", currentBalance);
-    if (grossAnnualIncome) qs.set("income", grossAnnualIncome);
+    setShared(qs, "yourContrib", yourContribution, STARTING.yourContrib);
+    setShared(qs, "employerContrib", employerContribution, STARTING.employerContrib);
+    setShared(qs, "balance", currentBalance, STARTING.balance);
+    setShared(qs, "income", grossAnnualIncome, STARTING.income);
     qs.set("filing", filing);
     qs.set("state", state);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
-    if (yearsToGrow) qs.set("years", yearsToGrow);
+    setShared(qs, "return", expectedReturnPct, STARTING.return);
+    setShared(qs, "years", yearsToGrow, STARTING.years);
     setQS(qs);
   }, [age, coverageType, yourContribution, employerContribution, currentBalance, grossAnnualIncome, filing, state, expectedReturnPct, yearsToGrow]);
 

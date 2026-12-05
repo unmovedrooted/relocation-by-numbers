@@ -9,6 +9,7 @@ import { RETIREMENT_STATE_EXEMPT, representativeStateMarginalRate } from "../lib
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // A Roth conversion moves money from a traditional (pre-tax) 401k/IRA into a
@@ -86,21 +87,26 @@ function ordinaryTax(income: number, state: StateCode, filing: FilingStatus): { 
   return { federal: b.federal, state: RETIREMENT_STATE_EXEMPT.has(state) ? 0 : b.state };
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  amount: "100000", income: "80000", retRate: "22", years: "20", return: "7", inflation: "3",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
 export default function RothConversionCalculator() {
   const hasMounted = useRef(false);
 
-  const [amountToConvert, setAmountToConvert] = useState<string>("100000");
+  const [amountToConvert, setAmountToConvert] = useState<string>(STARTING.amount);
   const [payTaxFrom, setPayTaxFrom] = useState<PayTaxFrom>("converted");
-  const [currentIncome, setCurrentIncome] = useState<string>("80000");
+  const [currentIncome, setCurrentIncome] = useState<string>(STARTING.income);
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("ca");
-  const [retirementTaxRatePct, setRetirementTaxRatePct] = useState<string>("22");
-  const [yearsToGrow, setYearsToGrow] = useState<string>("20");
-  const [expectedReturnPct, setExpectedReturnPct] = useState<string>("7");
-  const [inflationPct, setInflationPct] = useState<string>("3");
+  const [retirementTaxRatePct, setRetirementTaxRatePct] = useState<string>(STARTING.retRate);
+  const [yearsToGrow, setYearsToGrow] = useState<string>(STARTING.years);
+  const [expectedReturnPct, setExpectedReturnPct] = useState<string>(STARTING.return);
+  const [inflationPct, setInflationPct] = useState<string>(STARTING.inflation);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -112,32 +118,27 @@ export default function RothConversionCalculator() {
   // ── QS HYDRATION ─────────────────────────────────────────────────────
   useEffect(() => {
     const qs = getQS();
-    const vAmt = qs.get("amount"); if (vAmt) setAmountToConvert(vAmt);
+    readShared(qs, [["amount", setAmountToConvert], ["income", setCurrentIncome], ["retRate", setRetirementTaxRatePct], ["years", setYearsToGrow], ["return", setExpectedReturnPct], ["inflation", setInflationPct]]);
     const vPay = qs.get("payFrom");
     if (vPay === "converted" || vPay === "outside") setPayTaxFrom(vPay);
-    const vIncome = qs.get("income"); if (vIncome) setCurrentIncome(vIncome);
     const vFiling = qs.get("filing") as FilingStatus | null;
     if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
     const vState = qs.get("state"); if (vState) setState(vState as StateCode);
-    const vRet = qs.get("retRate"); if (vRet) setRetirementTaxRatePct(vRet);
-    const vYears = qs.get("years"); if (vYears) setYearsToGrow(vYears);
-    const vReturn = qs.get("return"); if (vReturn) setExpectedReturnPct(vReturn);
-    const vInflation = qs.get("inflation"); if (vInflation) setInflationPct(vInflation);
   }, []);
 
   // ── QS SYNC ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (amountToConvert) qs.set("amount", amountToConvert);
+    setShared(qs, "amount", amountToConvert, STARTING.amount);
     qs.set("payFrom", payTaxFrom);
-    if (currentIncome) qs.set("income", currentIncome);
+    setShared(qs, "income", currentIncome, STARTING.income);
     qs.set("filing", filing);
     qs.set("state", state);
-    if (retirementTaxRatePct) qs.set("retRate", retirementTaxRatePct);
-    if (yearsToGrow) qs.set("years", yearsToGrow);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
-    if (inflationPct) qs.set("inflation", inflationPct);
+    setShared(qs, "retRate", retirementTaxRatePct, STARTING.retRate);
+    setShared(qs, "years", yearsToGrow, STARTING.years);
+    setShared(qs, "return", expectedReturnPct, STARTING.return);
+    setShared(qs, "inflation", inflationPct, STARTING.inflation);
     setQS(qs);
   }, [amountToConvert, payTaxFrom, currentIncome, filing, state, retirementTaxRatePct, yearsToGrow, expectedReturnPct, inflationPct]);
 

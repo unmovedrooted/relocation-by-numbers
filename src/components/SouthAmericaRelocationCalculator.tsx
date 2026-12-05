@@ -30,7 +30,8 @@ import { estimateInternationalTax } from "@/lib/internationalTaxes";
 import { getCityCostMultipliers } from "@/lib/internationalCityCosts";
 import { USD_TO_LOCAL, COUNTRY_CURRENCY } from "@/lib/internationalFx";
 import { calculateSouthAmericaCarCost } from "@/lib/southAmericaCarCost";
-import { createSouthAmericaInitialState } from "@/lib/southAmericaCalculatorState";
+import { createSouthAmericaInitialState, SOUTH_AMERICA_DEFAULT_STATE } from "@/lib/southAmericaCalculatorState";
+import { setShared } from "@/lib/shareParams";
 import {
   applySouthAmericaScenarioVersion,
   getSouthAmericaFieldInputUnit,
@@ -423,24 +424,24 @@ function SouthAmericaRelocationCalculatorContent({ initialSearch, urlReady }: { 
     qs.set("fromCountry", fromCountry); qs.set("toCountry", toCountry);
     if (fromCityCode) qs.set("fromCityCode", fromCityCode);
     if (toCityCode) qs.set("toCityCode", toCityCode);
-    if (salary) qs.set("salary", salary);
-    if (retirementIncome) qs.set("retirement", retirementIncome);
+    setShared(qs, "salary", salary, SOUTH_AMERICA_DEFAULT_STATE.salary);
+    setShared(qs, "retirement", retirementIncome, SOUTH_AMERICA_DEFAULT_STATE.retirementIncome);
     qs.set("currency", currencyDisplay); qs.set("salaryType", salaryType);
-    if (adults) qs.set("adults", adults); if (children) qs.set("children", children);
-    if (destinationRent) qs.set("rent", destinationRent);
-    if (depositRequired) qs.set("deposit", depositRequired);
-    if (firstMonthRent) qs.set("firstRent", firstMonthRent);
-    if (lastMonthRent) qs.set("lastRent", lastMonthRent);
+    setShared(qs, "adults", adults, SOUTH_AMERICA_DEFAULT_STATE.adults); setShared(qs, "children", children, SOUTH_AMERICA_DEFAULT_STATE.children);
+    setShared(qs, "rent", destinationRent, SOUTH_AMERICA_DEFAULT_STATE.destinationRent);
+    setShared(qs, "deposit", depositRequired, SOUTH_AMERICA_DEFAULT_STATE.depositRequired);
+    setShared(qs, "firstRent", firstMonthRent, SOUTH_AMERICA_DEFAULT_STATE.firstMonthRent);
+    setShared(qs, "lastRent", lastMonthRent, SOUTH_AMERICA_DEFAULT_STATE.lastMonthRent);
     qs.set("furnished", furnished); qs.set("utilIncl", utilitiesIncluded);
-    if (groceries) qs.set("groceries", groceries); if (utilities) qs.set("utilities", utilities);
-    if (transportation) qs.set("transport", transportation); if (healthcare) qs.set("healthcare", healthcare);
-    if (visaCost) qs.set("visa", visaCost); if (flightCost) qs.set("flight", flightCost);
-    if (shippingCost) qs.set("shipping", shippingCost); if (temporaryStay) qs.set("tempStay", temporaryStay);
-    if (adminFees) qs.set("admin", adminFees); if (furnitureSetup) qs.set("furniture", furnitureSetup);
-    if (emergencyCashBuffer) qs.set("emergency", emergencyCashBuffer);
-    if (currentSavings) qs.set("savings", currentSavings);
+    setShared(qs, "groceries", groceries, SOUTH_AMERICA_DEFAULT_STATE.groceries); setShared(qs, "utilities", utilities, SOUTH_AMERICA_DEFAULT_STATE.utilities);
+    setShared(qs, "transport", transportation, SOUTH_AMERICA_DEFAULT_STATE.transportation); setShared(qs, "healthcare", healthcare, SOUTH_AMERICA_DEFAULT_STATE.healthcare);
+    setShared(qs, "visa", visaCost, SOUTH_AMERICA_DEFAULT_STATE.visaCost); setShared(qs, "flight", flightCost, SOUTH_AMERICA_DEFAULT_STATE.flightCost);
+    setShared(qs, "shipping", shippingCost, SOUTH_AMERICA_DEFAULT_STATE.shippingCost); setShared(qs, "tempStay", temporaryStay, SOUTH_AMERICA_DEFAULT_STATE.temporaryStay);
+    setShared(qs, "admin", adminFees, SOUTH_AMERICA_DEFAULT_STATE.adminFees); setShared(qs, "furniture", furnitureSetup, SOUTH_AMERICA_DEFAULT_STATE.furnitureSetup);
+    setShared(qs, "emergency", emergencyCashBuffer, SOUTH_AMERICA_DEFAULT_STATE.emergencyCashBuffer);
+    setShared(qs, "savings", currentSavings, SOUTH_AMERICA_DEFAULT_STATE.currentSavings);
     qs.set("car", needCar);
-    if (carCostMonthly) qs.set("carCost", carCostMonthly);
+    setShared(qs, "carCost", carCostMonthly, SOUTH_AMERICA_DEFAULT_STATE.carCostMonthly);
     qs.set("housingMode", housingMode);
     if (housingMode === "buy") {
       qs.set("buyDown", buyDownPct);

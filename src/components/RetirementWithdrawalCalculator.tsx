@@ -13,6 +13,7 @@ import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import { grossForAfterTax, solveWithdrawalForSuccess } from "../lib/withdrawalSolvers";
+import { readShared, setShared } from "../lib/shareParams";
 
 const CAP_YEARS = 60; // horizon cap; beyond this we treat the money as effectively perpetual
 
@@ -154,6 +155,11 @@ function FanTooltip({ active, payload }: { active?: boolean; payload?: Array<{ p
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  balance: "1000000", withdrawal: "50000", horizon: "30", age: "65", return: "6", inflation: "3", vol: "13", spend: "45000",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
@@ -161,26 +167,26 @@ export default function RetirementWithdrawalCalculator() {
   const hasMounted = useRef(false);
 
   const [mode, setMode] = useState<Mode>("howLong");
-  const [currentBalance, setCurrentBalance] = useState<string>("1000000");
-  const [annualWithdrawal, setAnnualWithdrawal] = useState<string>("50000");
-  const [horizonYears, setHorizonYears] = useState<string>("30");
-  const [currentAge, setCurrentAge] = useState<string>("65");
+  const [currentBalance, setCurrentBalance] = useState<string>(STARTING.balance);
+  const [annualWithdrawal, setAnnualWithdrawal] = useState<string>(STARTING.withdrawal);
+  const [horizonYears, setHorizonYears] = useState<string>(STARTING.horizon);
+  const [currentAge, setCurrentAge] = useState<string>(STARTING.age);
 
   const [accountType, setAccountType] = useState<AccountType>("traditional");
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("ca");
 
-  const [expectedReturnPct, setExpectedReturnPct] = useState<string>("6");
-  const [inflationPct, setInflationPct] = useState<string>("3");
+  const [expectedReturnPct, setExpectedReturnPct] = useState<string>(STARTING.return);
+  const [inflationPct, setInflationPct] = useState<string>(STARTING.inflation);
 
   const [viewMode, setViewMode] = useState<"average" | "montecarlo">("average");
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("balanced");
-  const [customVolatilityPct, setCustomVolatilityPct] = useState<string>("13");
+  const [customVolatilityPct, setCustomVolatilityPct] = useState<string>(STARTING.vol);
 
   // Solve for a withdrawal that lasts in this share of simulated markets (0 = the average-return answer), and an option to enter spending after tax.
   const [targetSuccess, setTargetSuccess] = useState<0 | 80 | 90 | 95>(90);
   const [spendBasis, setSpendBasis] = useState<"gross" | "aftertax">("gross");
-  const [afterTaxSpend, setAfterTaxSpend] = useState<string>("45000");
+  const [afterTaxSpend, setAfterTaxSpend] = useState<string>(STARTING.spend);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -194,29 +200,22 @@ export default function RetirementWithdrawalCalculator() {
     const qs = getQS();
     const vMode = qs.get("mode");
     if (vMode === "howLong" || vMode === "safeAmount") setMode(vMode);
-    const vBalance = qs.get("balance"); if (vBalance) setCurrentBalance(vBalance);
-    const vWithdrawal = qs.get("withdrawal"); if (vWithdrawal) setAnnualWithdrawal(vWithdrawal);
-    const vHorizon = qs.get("horizon"); if (vHorizon) setHorizonYears(vHorizon);
-    const vAge = qs.get("age"); if (vAge) setCurrentAge(vAge);
+    readShared(qs, [["balance", setCurrentBalance], ["withdrawal", setAnnualWithdrawal], ["horizon", setHorizonYears], ["age", setCurrentAge], ["return", setExpectedReturnPct], ["inflation", setInflationPct], ["vol", setCustomVolatilityPct], ["spend", setAfterTaxSpend]]);
     const vAccount = qs.get("account");
     if (vAccount === "traditional" || vAccount === "roth") setAccountType(vAccount);
     const vFiling = qs.get("filing") as FilingStatus | null;
     if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
     const vState = qs.get("state"); if (vState) setState(vState as StateCode);
-    const vReturn = qs.get("return"); if (vReturn) setExpectedReturnPct(vReturn);
-    const vInflation = qs.get("inflation"); if (vInflation) setInflationPct(vInflation);
     const vView = qs.get("view");
     if (vView === "average" || vView === "montecarlo") setViewMode(vView);
     const vRisk = qs.get("risk");
     if (vRisk === "conservative" || vRisk === "balanced" || vRisk === "aggressive" || vRisk === "custom") setRiskLevel(vRisk);
-    const vVol = qs.get("vol"); if (vVol) setCustomVolatilityPct(vVol);
     const rawSuccess = qs.get("success");
     const vSuccess = Number(rawSuccess);
     if (rawSuccess !== null && (vSuccess === 0 || vSuccess === 80 || vSuccess === 90 || vSuccess === 95)) setTargetSuccess(vSuccess);
     // Opening the sustainable-withdrawal mode with a success target and no chosen view shows the simulation, which is what a target needs.
     if (vMode === "safeAmount" && !qs.get("view") && !(rawSuccess !== null && vSuccess === 0)) setViewMode("montecarlo");
     if (qs.get("basis") === "aftertax") setSpendBasis("aftertax");
-    const vSpend = qs.get("spend"); if (vSpend) setAfterTaxSpend(vSpend);
   }, []);
 
   // ── QS SYNC ──────────────────────────────────────────────────────────
@@ -224,21 +223,21 @@ export default function RetirementWithdrawalCalculator() {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
     qs.set("mode", mode);
-    if (currentBalance) qs.set("balance", currentBalance);
-    if (mode === "howLong" && spendBasis === "gross" && annualWithdrawal) qs.set("withdrawal", annualWithdrawal);
-    if (mode === "howLong" && spendBasis === "aftertax") { qs.set("basis", "aftertax"); if (afterTaxSpend) qs.set("spend", afterTaxSpend); }
+    setShared(qs, "balance", currentBalance, STARTING.balance);
+    if (mode === "howLong" && spendBasis === "gross") setShared(qs, "withdrawal", annualWithdrawal, STARTING.withdrawal);
+    if (mode === "howLong" && spendBasis === "aftertax") { qs.set("basis", "aftertax"); setShared(qs, "spend", afterTaxSpend, STARTING.spend); }
     if (mode === "safeAmount") qs.set("success", String(targetSuccess));
-    if (mode === "safeAmount" && horizonYears) qs.set("horizon", horizonYears);
-    if (currentAge) qs.set("age", currentAge);
+    if (mode === "safeAmount") setShared(qs, "horizon", horizonYears, STARTING.horizon);
+    setShared(qs, "age", currentAge, STARTING.age);
     qs.set("account", accountType);
     qs.set("filing", filing);
     qs.set("state", state);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
-    if (inflationPct) qs.set("inflation", inflationPct);
+    setShared(qs, "return", expectedReturnPct, STARTING.return);
+    setShared(qs, "inflation", inflationPct, STARTING.inflation);
     qs.set("view", viewMode);
     if (viewMode === "montecarlo") {
       qs.set("risk", riskLevel);
-      if (riskLevel === "custom" && customVolatilityPct) qs.set("vol", customVolatilityPct);
+      if (riskLevel === "custom") setShared(qs, "vol", customVolatilityPct, STARTING.vol);
     }
     setQS(qs);
   }, [mode, currentBalance, annualWithdrawal, horizonYears, currentAge, accountType, filing, state, expectedReturnPct, inflationPct, viewMode, riskLevel, customVolatilityPct, targetSuccess, spendBasis, afterTaxSpend]);

@@ -15,6 +15,7 @@ import { jointLifeDivisor } from "../lib/rmdJointLife";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // IRS Uniform Lifetime Table (2022 update; Pub. 590-B 2025 Appendix B). Distribution
@@ -71,13 +72,18 @@ function RmdTooltip({ active, payload }: { active?: boolean; payload?: Array<{ p
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  age: "73", balance: "500000", return: "5",
+};
+
 export default function RmdCalculator() {
   const hasMounted = useRef(false);
 
-  const [age, setAge] = useState("73");
+  const [age, setAge] = useState(STARTING.age);
   const [birthYear, setBirthYear] = useState("");
-  const [balance, setBalance] = useState("500000");
-  const [expectedReturnPct, setExpectedReturnPct] = useState("5");
+  const [balance, setBalance] = useState(STARTING.balance);
+  const [expectedReturnPct, setExpectedReturnPct] = useState(STARTING.return);
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [state, setState] = useState<StateCode>("fl");
   const [otherIncome, setOtherIncome] = useState("");
@@ -90,10 +96,8 @@ export default function RmdCalculator() {
 
   useEffect(() => {
     const qs = getQS();
-    const vAge = qs.get("age"); if (vAge) setAge(vAge);
+    readShared(qs, [["age", setAge], ["balance", setBalance], ["return", setExpectedReturnPct]]);
     const vBy = qs.get("by"); if (vBy) setBirthYear(vBy);
-    const vBal = qs.get("balance"); if (vBal) setBalance(vBal);
-    const vR = qs.get("return"); if (vR) setExpectedReturnPct(vR);
     const vF = qs.get("filing") as FilingStatus | null; if (vF === "single" || vF === "married") setFiling(vF);
     const vS = qs.get("state"); if (vS) setState(vS as StateCode);
     const vO = qs.get("other"); if (vO) setOtherIncome(vO);
@@ -103,10 +107,10 @@ export default function RmdCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (age) qs.set("age", age);
+    setShared(qs, "age", age, STARTING.age);
     if (birthYear) qs.set("by", birthYear);
-    if (balance) qs.set("balance", balance);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
+    setShared(qs, "balance", balance, STARTING.balance);
+    setShared(qs, "return", expectedReturnPct, STARTING.return);
     qs.set("filing", filing);
     qs.set("state", state);
     if (otherIncome) qs.set("other", otherIncome);

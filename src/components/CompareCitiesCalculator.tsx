@@ -15,6 +15,7 @@ import { CARIBBEAN_COUNTRIES } from "../lib/caribbeanCountries";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // URL STATE HELPERS
@@ -205,6 +206,11 @@ function CaribCountryPicker({
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  income: "120000", k401: "10", down: "20", rate: "6.5", term: "30", tax: "1.0", homeIns: "150", hoa: "0", pmi: "0.6", rentersIns: "20", parking: "100", intlDown: "20", intlRate: "7", intlTerm: "30",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
@@ -216,29 +222,29 @@ export default function CompareCitiesCalculator() {
   const [originState, setOriginState] = useState<StateCode>("ny");
   const [originCityId, setOriginCityId] = useState<string>(citiesForState("ny")[0]?.id ?? "");
 
-  const [grossAnnual, setGrossAnnual] = useState<string>("120000");
+  const [grossAnnual, setGrossAnnual] = useState<string>(STARTING.income);
   const [filing, setFiling] = useState<FilingStatus>("single");
-  const [k401Pct, setK401Pct] = useState<string>("10");
+  const [k401Pct, setK401Pct] = useState<string>(STARTING.k401);
   const [mode, setMode] = useState<Mode>("rent");
   const [incomeMode, setIncomeMode] = useState<IncomeMode>("working");
   const [usTaxHolder, setUsTaxHolder] = useState(false);
   const [selfEmployed, setSelfEmployed] = useState(false);
   const [intlHousingMode, setIntlHousingMode] = useState<IntlHousingMode>("rent");
 
-  const [downPct, setDownPct] = useState<string>("20");
-  const [ratePct, setRatePct] = useState<string>("6.5");
-  const [termYears, setTermYears] = useState<string>("30");
-  const [propertyTaxPct, setPropertyTaxPct] = useState<string>("1.0");
-  const [homeInsMonthly, setHomeInsMonthly] = useState<string>("150");
-  const [hoaMonthly, setHoaMonthly] = useState<string>("0");
-  const [pmiAnnualPct, setPmiAnnualPct] = useState<string>("0.6");
+  const [downPct, setDownPct] = useState<string>(STARTING.down);
+  const [ratePct, setRatePct] = useState<string>(STARTING.rate);
+  const [termYears, setTermYears] = useState<string>(STARTING.term);
+  const [propertyTaxPct, setPropertyTaxPct] = useState<string>(STARTING.tax);
+  const [homeInsMonthly, setHomeInsMonthly] = useState<string>(STARTING.homeIns);
+  const [hoaMonthly, setHoaMonthly] = useState<string>(STARTING.hoa);
+  const [pmiAnnualPct, setPmiAnnualPct] = useState<string>(STARTING.pmi);
 
-  const [rentersInsMonthly, setRentersInsMonthly] = useState<string>("20");
-  const [parkingMonthly, setParkingMonthly] = useState<string>("100");
+  const [rentersInsMonthly, setRentersInsMonthly] = useState<string>(STARTING.rentersIns);
+  const [parkingMonthly, setParkingMonthly] = useState<string>(STARTING.parking);
 
-  const [intlDownPct, setIntlDownPct] = useState<string>("20");
-  const [intlRatePct, setIntlRatePct] = useState<string>("7");
-  const [intlTermYears, setIntlTermYears] = useState<string>("30");
+  const [intlDownPct, setIntlDownPct] = useState<string>(STARTING.intlDown);
+  const [intlRatePct, setIntlRatePct] = useState<string>(STARTING.intlRate);
+  const [intlTermYears, setIntlTermYears] = useState<string>(STARTING.intlTerm);
 
   const [targets, setTargets] = useState<UsTargetSlot[]>(() => [
     { id: newSlotId(), stateCode: "tx" as StateCode, cityId: citiesForState("tx" as StateCode)[0]?.id ?? "" },
@@ -280,10 +286,9 @@ export default function CompareCitiesCalculator() {
       if (vFromCity && findCity(vFromCity)) setOriginCityId(vFromCity);
     }
 
-    const vGross = qs.get("income"); if (vGross) setGrossAnnual(vGross);
+    readShared(qs, [["income", setGrossAnnual], ["k401", setK401Pct], ["down", setDownPct], ["rate", setRatePct], ["term", setTermYears], ["tax", setPropertyTaxPct], ["homeIns", setHomeInsMonthly], ["hoa", setHoaMonthly], ["pmi", setPmiAnnualPct], ["rentersIns", setRentersInsMonthly], ["parking", setParkingMonthly], ["intlDown", setIntlDownPct], ["intlRate", setIntlRatePct], ["intlTerm", setIntlTermYears]]);
     const vFiling = qs.get("filing") as FilingStatus | null;
     if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
-    const vK401 = qs.get("k401"); if (vK401) setK401Pct(vK401);
     const vMode = qs.get("mode");
     if (vMode === "rent" || vMode === "buy") setMode(vMode);
 
@@ -295,20 +300,8 @@ export default function CompareCitiesCalculator() {
     if (qs.get("selfEmployed") === "yes") setSelfEmployed(true);
     const vIntlHousingMode = qs.get("intlHousingMode");
     if (vIntlHousingMode === "rent" || vIntlHousingMode === "buy") setIntlHousingMode(vIntlHousingMode);
-    const vIntlDown = qs.get("intlDown"); if (vIntlDown) setIntlDownPct(vIntlDown);
-    const vIntlRate = qs.get("intlRate"); if (vIntlRate) setIntlRatePct(vIntlRate);
-    const vIntlTerm = qs.get("intlTerm"); if (vIntlTerm) setIntlTermYears(vIntlTerm);
 
-    const vDown = qs.get("down"); if (vDown) setDownPct(vDown);
-    const vRate = qs.get("rate"); if (vRate) setRatePct(vRate);
-    const vTerm = qs.get("term"); if (vTerm) setTermYears(vTerm);
-    const vTax = qs.get("tax"); if (vTax) setPropertyTaxPct(vTax);
-    const vIns = qs.get("homeIns"); if (vIns) setHomeInsMonthly(vIns);
-    const vHoa = qs.get("hoa"); if (vHoa) setHoaMonthly(vHoa);
-    const vPmi = qs.get("pmi"); if (vPmi) setPmiAnnualPct(vPmi);
 
-    const vRentersIns = qs.get("rentersIns"); if (vRentersIns) setRentersInsMonthly(vRentersIns);
-    const vParking = qs.get("parking"); if (vParking) setParkingMonthly(vParking);
 
     const vTargets = qs.get("targets");
     if (vTargets) {
@@ -353,23 +346,23 @@ export default function CompareCitiesCalculator() {
     qs.set("region", region);
     qs.set("from", originState);
     if (originCityId) qs.set("fromCity", originCityId);
-    if (grossAnnual) qs.set("income", grossAnnual);
+    setShared(qs, "income", grossAnnual, STARTING.income);
     qs.set("filing", filing);
-    if (k401Pct) qs.set("k401", k401Pct);
+    setShared(qs, "k401", k401Pct, STARTING.k401);
 
     if (region === "us") {
       qs.set("mode", mode);
       if (mode === "buy") {
-        if (downPct) qs.set("down", downPct);
-        if (ratePct) qs.set("rate", ratePct);
-        if (termYears) qs.set("term", termYears);
-        if (propertyTaxPct) qs.set("tax", propertyTaxPct);
-        if (homeInsMonthly) qs.set("homeIns", homeInsMonthly);
-        if (hoaMonthly) qs.set("hoa", hoaMonthly);
-        if (pmiAnnualPct) qs.set("pmi", pmiAnnualPct);
+        setShared(qs, "down", downPct, STARTING.down);
+        setShared(qs, "rate", ratePct, STARTING.rate);
+        setShared(qs, "term", termYears, STARTING.term);
+        setShared(qs, "tax", propertyTaxPct, STARTING.tax);
+        setShared(qs, "homeIns", homeInsMonthly, STARTING.homeIns);
+        setShared(qs, "hoa", hoaMonthly, STARTING.hoa);
+        setShared(qs, "pmi", pmiAnnualPct, STARTING.pmi);
       } else {
-        if (rentersInsMonthly) qs.set("rentersIns", rentersInsMonthly);
-        if (parkingMonthly) qs.set("parking", parkingMonthly);
+        setShared(qs, "rentersIns", rentersInsMonthly, STARTING.rentersIns);
+        setShared(qs, "parking", parkingMonthly, STARTING.parking);
       }
       if (targets.length > 0) {
         qs.set("targets", targets.map((t) => `${t.stateCode}:${t.cityId}`).join(","));
@@ -380,9 +373,9 @@ export default function CompareCitiesCalculator() {
       if (usTaxHolder && selfEmployed) qs.set("selfEmployed", "yes");
       qs.set("intlHousingMode", intlHousingMode);
       if (intlHousingMode === "buy") {
-        if (intlDownPct) qs.set("intlDown", intlDownPct);
-        if (intlRatePct) qs.set("intlRate", intlRatePct);
-        if (intlTermYears) qs.set("intlTerm", intlTermYears);
+        setShared(qs, "intlDown", intlDownPct, STARTING.intlDown);
+        setShared(qs, "intlRate", intlRatePct, STARTING.intlRate);
+        setShared(qs, "intlTerm", intlTermYears, STARTING.intlTerm);
       }
       if (region === "caribbean") {
         if (caribTargets.length > 0) {

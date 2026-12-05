@@ -17,6 +17,7 @@ import { retirementIncomePlan, spendingInOtherState } from "../lib/retirementInc
 import { governmentState } from "../lib/governmentData";
 import { TAX_YEAR } from "../lib/taxYear2026";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 // ─────────────────────────────────────────────────────────────────────────
 // This is a DESCRIPTIVE projection: it shows what your current savings path
@@ -141,25 +142,30 @@ function FanTooltip({ active, payload }: { active?: boolean; payload?: Array<{ p
   );
 }
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  age: "30", retire: "65", savings: "50000", monthly: "500", return: "7", inflation: "3", vol: "13",
+};
+
 // ─────────────────────────────────────────────────────────────────────────
 // MAIN COMPONENT
 // ─────────────────────────────────────────────────────────────────────────
 export default function RetirementCalculator() {
   const hasMounted = useRef(false);
 
-  const [currentAge, setCurrentAge] = useState<string>("30");
-  const [retirementAge, setRetirementAge] = useState<string>("65");
-  const [currentSavings, setCurrentSavings] = useState<string>("50000");
-  const [monthlyContribution, setMonthlyContribution] = useState<string>("500");
-  const [expectedReturnPct, setExpectedReturnPct] = useState<string>("7");
-  const [inflationPct, setInflationPct] = useState<string>("3");
+  const [currentAge, setCurrentAge] = useState<string>(STARTING.age);
+  const [retirementAge, setRetirementAge] = useState<string>(STARTING.retire);
+  const [currentSavings, setCurrentSavings] = useState<string>(STARTING.savings);
+  const [monthlyContribution, setMonthlyContribution] = useState<string>(STARTING.monthly);
+  const [expectedReturnPct, setExpectedReturnPct] = useState<string>(STARTING.return);
+  const [inflationPct, setInflationPct] = useState<string>(STARTING.inflation);
   const [state, setState] = useState<StateCode>("ca");
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [accountType, setAccountType] = useState<AccountKind>("traditional");
 
   const [viewMode, setViewMode] = useState<"average" | "montecarlo">("average");
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("balanced");
-  const [customVolatilityPct, setCustomVolatilityPct] = useState<string>("13");
+  const [customVolatilityPct, setCustomVolatilityPct] = useState<string>(STARTING.vol);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
   // Other retirement income and a spending target, in today's dollars (optional), and a second state to compare.
@@ -176,12 +182,7 @@ export default function RetirementCalculator() {
   // ── QS HYDRATION ─────────────────────────────────────────────────────
   useEffect(() => {
     const qs = getQS();
-    const vAge = qs.get("age"); if (vAge) setCurrentAge(vAge);
-    const vRet = qs.get("retire"); if (vRet) setRetirementAge(vRet);
-    const vSavings = qs.get("savings"); if (vSavings) setCurrentSavings(vSavings);
-    const vContrib = qs.get("monthly"); if (vContrib) setMonthlyContribution(vContrib);
-    const vReturn = qs.get("return"); if (vReturn) setExpectedReturnPct(vReturn);
-    const vInflation = qs.get("inflation"); if (vInflation) setInflationPct(vInflation);
+    readShared(qs, [["age", setCurrentAge], ["retire", setRetirementAge], ["savings", setCurrentSavings], ["monthly", setMonthlyContribution], ["return", setExpectedReturnPct], ["inflation", setInflationPct], ["vol", setCustomVolatilityPct]]);
     const vState = qs.get("state"); if (vState) setState(vState as StateCode);
     const vFiling = qs.get("filing") as FilingStatus | null;
     if (vFiling === "single" || vFiling === "married") setFiling(vFiling);
@@ -192,7 +193,6 @@ export default function RetirementCalculator() {
     if (vView === "average" || vView === "montecarlo") setViewMode(vView);
     const vRisk = qs.get("risk");
     if (vRisk === "conservative" || vRisk === "balanced" || vRisk === "aggressive" || vRisk === "custom") setRiskLevel(vRisk);
-    const vVol = qs.get("vol"); if (vVol) setCustomVolatilityPct(vVol);
     const vSs = qs.get("ss"); if (vSs) setSocialSecurityMonthly(vSs);
     const vPen = qs.get("pension"); if (vPen) setPensionAnnual(vPen);
     const vSpend = qs.get("spend"); if (vSpend) setSpendingTarget(vSpend);
@@ -203,19 +203,19 @@ export default function RetirementCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (currentAge) qs.set("age", currentAge);
-    if (retirementAge) qs.set("retire", retirementAge);
-    if (currentSavings) qs.set("savings", currentSavings);
-    if (monthlyContribution) qs.set("monthly", monthlyContribution);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
-    if (inflationPct) qs.set("inflation", inflationPct);
+    setShared(qs, "age", currentAge, STARTING.age);
+    setShared(qs, "retire", retirementAge, STARTING.retire);
+    setShared(qs, "savings", currentSavings, STARTING.savings);
+    setShared(qs, "monthly", monthlyContribution, STARTING.monthly);
+    setShared(qs, "return", expectedReturnPct, STARTING.return);
+    setShared(qs, "inflation", inflationPct, STARTING.inflation);
     qs.set("state", state);
     qs.set("filing", filing);
     qs.set("account", accountType);
     qs.set("view", viewMode);
     if (viewMode === "montecarlo") {
       qs.set("risk", riskLevel);
-      if (riskLevel === "custom" && customVolatilityPct) qs.set("vol", customVolatilityPct);
+      if (riskLevel === "custom") setShared(qs, "vol", customVolatilityPct, STARTING.vol);
     }
     if (socialSecurityMonthly) qs.set("ss", socialSecurityMonthly);
     if (pensionAnnual) qs.set("pension", pensionAnnual);
@@ -360,12 +360,12 @@ export default function RetirementCalculator() {
   // withdrawal as a starting point. A taxable account has no equivalent there, so the account type is only passed for traditional and Roth.
   const withdrawalHref = useMemo(() => {
     const qs = new URLSearchParams({ mode: "howLong", balance: String(Math.round(results.projectedBalance)), withdrawal: String(Math.round(results.annualIncome)) });
-    if (retirementAge) qs.set("age", retirementAge);
+    qs.set("age", retirementAge);
     if (accountType !== "taxable") qs.set("account", accountType);
     qs.set("filing", filing);
     qs.set("state", state);
-    if (expectedReturnPct) qs.set("return", expectedReturnPct);
-    if (inflationPct) qs.set("inflation", inflationPct);
+    qs.set("return", expectedReturnPct);
+    qs.set("inflation", inflationPct);
     return `/retirement-withdrawal-calculator?${qs.toString()}`;
   }, [results.projectedBalance, results.annualIncome, retirementAge, accountType, filing, state, expectedReturnPct, inflationPct]);
   const growthPct = results.projectedBalance > 0 ? (results.growth / results.projectedBalance) * 100 : 0;

@@ -115,7 +115,7 @@ describe("calculators", () => {
     .filter((path) => {
       const source = readFileSync(path, "utf8");
       // A file that builds an address and puts a held key into it (plain form fields called set("savings", ...) build none).
-      return source.includes("new URLSearchParams") && HELD_KEYS.some((k) => new RegExp(`(\\.set\\(|\\bset\\()"${k}",`).test(source));
+      return source.includes("new URLSearchParams") && HELD_KEYS.some((k) => new RegExp(`(\\.set\\(|\\bset\\(|\\bsetShared\\(\\w+, )"${k}",`).test(source));
     })
     .filter((path) => !path.endsWith("europeCalculatorState.ts"));
 

@@ -11,6 +11,7 @@ import RentVsBuyThresholdsCard from "./RentVsBuyThresholdsCard";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { setShared } from "../lib/shareParams";
 
 function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
@@ -57,29 +58,34 @@ const FIELD = (v: string) => {
   return Number.isFinite(x) ? x : 0;
 };
 
+// What each field holds before the visitor or a link changes it.
+const STARTING: Record<string, string> = {
+  price: "500000", down: "20", rate: String(D.mortgageRatePct), term: "30", ptax: String(D.propertyTaxPct), hinsm: String(D.homeInsuranceAnnual / 12), hoa: "0", maint: String(D.maintenancePct), closing: String(D.buyClosingPct), appr: String(D.appreciationPct), sell: String(D.sellingCostPct), taxben: String(D.taxBenefitPct), rent: "2500", rentgrow: String(D.rentGrowthPct), rins: String(D.rentersInsuranceMonthly), inv: String(D.investmentReturnPct), years: "10",
+};
+
 export default function RentVsBuyCalculator() {
   const hasMounted = useRef(false);
 
   // Buy
-  const [homePrice, setHomePrice] = useState("500000");
-  const [downPct, setDownPct] = useState("20");
-  const [mortgageRatePct, setMortgageRatePct] = useState(String(D.mortgageRatePct));
-  const [loanYears, setLoanYears] = useState("30");
-  const [propertyTaxPct, setPropertyTaxPct] = useState(String(D.propertyTaxPct));
-  const [homeInsuranceMonthly, setHomeInsuranceMonthly] = useState(String(D.homeInsuranceAnnual / 12));
-  const [hoaMonthly, setHoaMonthly] = useState("0");
-  const [maintenancePct, setMaintenancePct] = useState(String(D.maintenancePct));
-  const [buyClosingPct, setBuyClosingPct] = useState(String(D.buyClosingPct));
-  const [appreciationPct, setAppreciationPct] = useState(String(D.appreciationPct));
-  const [sellingCostPct, setSellingCostPct] = useState(String(D.sellingCostPct));
-  const [taxBenefitPct, setTaxBenefitPct] = useState(String(D.taxBenefitPct));
+  const [homePrice, setHomePrice] = useState(STARTING.price);
+  const [downPct, setDownPct] = useState(STARTING.down);
+  const [mortgageRatePct, setMortgageRatePct] = useState(STARTING.rate);
+  const [loanYears, setLoanYears] = useState(STARTING.term);
+  const [propertyTaxPct, setPropertyTaxPct] = useState(STARTING.ptax);
+  const [homeInsuranceMonthly, setHomeInsuranceMonthly] = useState(STARTING.hinsm);
+  const [hoaMonthly, setHoaMonthly] = useState(STARTING.hoa);
+  const [maintenancePct, setMaintenancePct] = useState(STARTING.maint);
+  const [buyClosingPct, setBuyClosingPct] = useState(STARTING.closing);
+  const [appreciationPct, setAppreciationPct] = useState(STARTING.appr);
+  const [sellingCostPct, setSellingCostPct] = useState(STARTING.sell);
+  const [taxBenefitPct, setTaxBenefitPct] = useState(STARTING.taxben);
   // Rent
-  const [monthlyRent, setMonthlyRent] = useState("2500");
-  const [rentGrowthPct, setRentGrowthPct] = useState(String(D.rentGrowthPct));
-  const [rentersInsuranceMonthly, setRentersInsuranceMonthly] = useState(String(D.rentersInsuranceMonthly));
+  const [monthlyRent, setMonthlyRent] = useState(STARTING.rent);
+  const [rentGrowthPct, setRentGrowthPct] = useState(STARTING.rentgrow);
+  const [rentersInsuranceMonthly, setRentersInsuranceMonthly] = useState(STARTING.rins);
   // Shared
-  const [investmentReturnPct, setInvestmentReturnPct] = useState(String(D.investmentReturnPct));
-  const [years, setYears] = useState("10");
+  const [investmentReturnPct, setInvestmentReturnPct] = useState(STARTING.inv);
+  const [years, setYears] = useState(STARTING.years);
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -113,7 +119,7 @@ export default function RentVsBuyCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
+    for (const [key, val] of FIELDS) setShared(qs, key, val, STARTING[key]);
     setQS(qs);
   }, [FIELDS]);
 

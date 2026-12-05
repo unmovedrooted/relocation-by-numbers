@@ -8,6 +8,7 @@ import { TAX_YEAR } from "../lib/taxYear2026";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import { readShared, setShared } from "../lib/shareParams";
 
 function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
@@ -33,10 +34,15 @@ function InfoTip({ text }: { text: string }) {
 
 const BRACKET_COLORS = ["#22d3ee", "#0ea5e9", "#0e7490", "#8b5cf6", "#f59e0b", "#fb7185", "#ef4444"];
 
+// What each field holds before the visitor or a link changes it.
+const STARTING = {
+  income: "100000",
+};
+
 export default function FederalTaxCalculator() {
   const hasMounted = useRef(false);
 
-  const [income, setIncome] = useState("100000");
+  const [income, setIncome] = useState(STARTING.income);
   const [filing, setFiling] = useState<FilingStatus>("single");
   const [preTax, setPreTax] = useState("0");
   const [itemized, setItemized] = useState("0");
@@ -48,7 +54,7 @@ export default function FederalTaxCalculator() {
 
   useEffect(() => {
     const qs = getQS();
-    const gi = qs.get("income"); if (gi) setIncome(gi);
+    readShared(qs, [["income", setIncome]]);
     const f = qs.get("filing") as FilingStatus | null; if (f === "single" || f === "married") setFiling(f);
     const pt = qs.get("pretax"); if (pt) setPreTax(pt);
     const it = qs.get("itemized"); if (it) setItemized(it);
@@ -59,7 +65,7 @@ export default function FederalTaxCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    if (income) qs.set("income", income);
+    setShared(qs, "income", income, STARTING.income);
     qs.set("filing", filing);
     if (nz(preTax) > 0) qs.set("pretax", preTax);
     if (nz(itemized) > 0) qs.set("itemized", itemized);

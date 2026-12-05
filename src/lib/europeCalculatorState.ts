@@ -1,3 +1,5 @@
+import { setShared } from "./shareParams";
+
 export type EuropeMode = "working" | "retired";
 export type EuropeFilingStatus = "single" | "married";
 export type EuropeSalaryType = "local" | "remote";
@@ -157,30 +159,30 @@ export function buildEuropeSearchParams(state: EuropeCalculatorState): URLSearch
   params.set("fromCountry", state.fromCountry); params.set("toCountry", state.toCountry);
   if (state.fromCityCode) params.set("fromCityCode", state.fromCityCode);
   if (state.toCityCode) params.set("toCityCode", state.toCityCode);
-  if (state.salary) params.set("salary", state.salary);
-  if (state.retirementIncome) params.set("retirement", state.retirementIncome);
+  setShared(params, "salary", state.salary, EUROPE_CALCULATOR_DEFAULT_STATE.salary);
+  setShared(params, "retirement", state.retirementIncome, EUROPE_CALCULATOR_DEFAULT_STATE.retirementIncome);
   params.set("currency", state.currencyDisplay); params.set("salaryType", state.salaryType);
-  if (state.adults) params.set("adults", state.adults);
-  if (state.children) params.set("children", state.children);
-  if (state.destinationRent) params.set("rent", state.destinationRent);
-  if (state.depositRequired) params.set("deposit", state.depositRequired);
-  if (state.firstMonthRent) params.set("firstRent", state.firstMonthRent);
-  if (state.lastMonthRent) params.set("lastRent", state.lastMonthRent);
+  setShared(params, "adults", state.adults, EUROPE_CALCULATOR_DEFAULT_STATE.adults);
+  setShared(params, "children", state.children, EUROPE_CALCULATOR_DEFAULT_STATE.children);
+  setShared(params, "rent", state.destinationRent, EUROPE_CALCULATOR_DEFAULT_STATE.destinationRent);
+  setShared(params, "deposit", state.depositRequired, EUROPE_CALCULATOR_DEFAULT_STATE.depositRequired);
+  setShared(params, "firstRent", state.firstMonthRent, EUROPE_CALCULATOR_DEFAULT_STATE.firstMonthRent);
+  setShared(params, "lastRent", state.lastMonthRent, EUROPE_CALCULATOR_DEFAULT_STATE.lastMonthRent);
   params.set("furnished", state.furnished); params.set("utilIncl", state.utilitiesIncluded);
-  if (state.groceries) params.set("groceries", state.groceries);
-  if (state.utilities) params.set("utilities", state.utilities);
-  if (state.transportation) params.set("transport", state.transportation);
-  if (state.healthcare) params.set("healthcare", state.healthcare);
-  if (state.visaCost) params.set("visa", state.visaCost);
-  if (state.flightCost) params.set("flight", state.flightCost);
-  if (state.shippingCost) params.set("shipping", state.shippingCost);
-  if (state.temporaryStay) params.set("tempStay", state.temporaryStay);
-  if (state.adminFees) params.set("admin", state.adminFees);
-  if (state.furnitureSetup) params.set("furniture", state.furnitureSetup);
-  if (state.emergencyCashBuffer) params.set("emergency", state.emergencyCashBuffer);
-  if (state.currentSavings) params.set("savings", state.currentSavings);
+  setShared(params, "groceries", state.groceries, EUROPE_CALCULATOR_DEFAULT_STATE.groceries);
+  setShared(params, "utilities", state.utilities, EUROPE_CALCULATOR_DEFAULT_STATE.utilities);
+  setShared(params, "transport", state.transportation, EUROPE_CALCULATOR_DEFAULT_STATE.transportation);
+  setShared(params, "healthcare", state.healthcare, EUROPE_CALCULATOR_DEFAULT_STATE.healthcare);
+  setShared(params, "visa", state.visaCost, EUROPE_CALCULATOR_DEFAULT_STATE.visaCost);
+  setShared(params, "flight", state.flightCost, EUROPE_CALCULATOR_DEFAULT_STATE.flightCost);
+  setShared(params, "shipping", state.shippingCost, EUROPE_CALCULATOR_DEFAULT_STATE.shippingCost);
+  setShared(params, "tempStay", state.temporaryStay, EUROPE_CALCULATOR_DEFAULT_STATE.temporaryStay);
+  setShared(params, "admin", state.adminFees, EUROPE_CALCULATOR_DEFAULT_STATE.adminFees);
+  setShared(params, "furniture", state.furnitureSetup, EUROPE_CALCULATOR_DEFAULT_STATE.furnitureSetup);
+  setShared(params, "emergency", state.emergencyCashBuffer, EUROPE_CALCULATOR_DEFAULT_STATE.emergencyCashBuffer);
+  setShared(params, "savings", state.currentSavings, EUROPE_CALCULATOR_DEFAULT_STATE.currentSavings);
   params.set("car", state.needCar);
-  if (state.carCostMonthly) params.set("carCost", state.carCostMonthly);
+  setShared(params, "carCost", state.carCostMonthly, EUROPE_CALCULATOR_DEFAULT_STATE.carCostMonthly);
   if (Object.keys(state.conditionalAnswers).length > 0) {
     params.set("taxAnswers", JSON.stringify(state.conditionalAnswers));
   }

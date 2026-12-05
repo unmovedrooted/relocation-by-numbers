@@ -15,6 +15,7 @@ import TaxAssumptionsNote from './TaxAssumptionsNote'
 import MoveSummary, { MOVE_INPUT_IDS } from './MoveSummary'
 import { buildFireLink } from '@/lib/fireLink'
 import { estimatePmiMonthly, US_STATE_DEFAULTS } from '@/lib/housing'
+import { readShared } from '@/lib/shareParams'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -442,7 +443,6 @@ export default function RelocationIncomeCalculator() {
     touchedRef.current = { ...touchedRef.current, [key]: value }
     setTouchedState(touchedRef.current)
   }
-  const restoredRef = useRef<Record<string, boolean>>({})
 
   //, Living costs
   const [costs, setCosts] = useState<LivingCosts>(() =>
@@ -472,14 +472,11 @@ export default function RelocationIncomeCalculator() {
     if (household && ['solo', 'couple', 'family'].includes(household)) setHouseholdType(household)
     if (p.get('adults'))           setAdults(Number(p.get('adults')))
     if (p.get('children'))         setChildren(Number(p.get('children')))
-    if (p.get('income1'))          setIncome1(p.get('income1')!)
-    if (p.get('income2'))          setIncome2(p.get('income2')!)
+    // A blank is a field the sender cleared, so it is restored too.
+    readShared(p, [['income1', setIncome1], ['income2', setIncome2], ['k401Pct1', setK401Pct1], ['k401Pct2', setK401Pct2], ['monthlyRent', setMonthlyRent], ['rentersInsurance', setRentersInsurance], ['homePrice', setHomePrice], ['downPct', setDownPct], ['mortgageRate', setMortgageRate], ['termYears', setTermYears], ['hoa', setHoa], ['movingTruck', setMovingTruck], ['securityDeposit', setSecurityDeposit], ['furnitureBudget', setFurnitureBudget], ['miscMoving', setMiscMoving], ['leaseBreak', setLeaseBreak], ['overlapMonths', setOverlapMonths], ['moveFees', setMoveFees], ['curIncome1', setCurIncome1], ['curIncome2', setCurIncome2], ['curHousing', setCurHousing], ['curLiving', setCurLiving]])
 
     const filing = p.get('filing') as FilingStatus | null
     if (filing && ['married', 'single'].includes(filing)) setFiling(filing)
-
-    if (p.get('k401Pct1'))         setK401Pct1(p.get('k401Pct1')!)
-    if (p.get('k401Pct2'))         setK401Pct2(p.get('k401Pct2')!)
 
     const cState = p.get('currentState') as StateCode | null
     if (cState) setCurrentState(cState)
@@ -492,26 +489,6 @@ export default function RelocationIncomeCalculator() {
     const mode = p.get('housingMode') as HousingMode | null
     if (mode && ['rent', 'buy'].includes(mode)) setHousingMode(mode)
 
-    if (p.get('monthlyRent'))      setMonthlyRent(p.get('monthlyRent')!)
-    if (p.get('rentersInsurance')) setRentersInsurance(p.get('rentersInsurance')!)
-    if (p.get('homePrice'))        setHomePrice(p.get('homePrice')!)
-    if (p.get('downPct'))          setDownPct(p.get('downPct')!)
-    if (p.get('mortgageRate'))     setMortgageRate(p.get('mortgageRate')!)
-    if (p.get('termYears'))        setTermYears(p.get('termYears')!)
-    if (p.get('hoa'))              setHoa(p.get('hoa')!)
-
-    if (p.get('movingTruck'))      setMovingTruck(p.get('movingTruck')!)
-    if (p.get('securityDeposit'))  setSecurityDeposit(p.get('securityDeposit')!)
-    if (p.get('furnitureBudget'))  setFurnitureBudget(p.get('furnitureBudget')!)
-    if (p.get('miscMoving'))       setMiscMoving(p.get('miscMoving')!)
-    if (p.get('leaseBreak'))       setLeaseBreak(p.get('leaseBreak')!)
-    if (p.get('overlapMonths'))    setOverlapMonths(p.get('overlapMonths')!)
-    if (p.get('moveFees'))         setMoveFees(p.get('moveFees')!)
-    if (p.get('curIncome1'))       setCurIncome1(p.get('curIncome1')!)
-    if (p.get('curIncome2'))       setCurIncome2(p.get('curIncome2')!)
-    if (p.get('curHousing'))       setCurHousing(p.get('curHousing')!)
-    if (p.get('curLiving'))        setCurLiving(p.get('curLiving')!)
-
     // Which figures were typed rather than estimated, so a shared link keeps the labels honest
     const typedKeys = (p.get('typed') ?? '').split(',').filter(Boolean)
     if (typedKeys.length) {
@@ -519,17 +496,15 @@ export default function RelocationIncomeCalculator() {
       for (const k of typedKeys) t[k] = true
       touchedRef.current = t
       setTouchedState(t)
-      restoredRef.current = { rent: !!t.rent, home: !!t.home }
     }
   }, [])
 
   //, Auto-fill rent + home price when target city changes
+  // Figures a link marks as typed are kept; choosing another city first marks them as estimates again.
   useEffect(() => {
     const city = findCity(targetCityId)
-    const kept = restoredRef.current
-    if (city?.defaultRent     && !kept.rent) setMonthlyRent(String(city.defaultRent))
-    if (city?.medianHomePrice && !kept.home) setHomePrice(String(city.medianHomePrice))
-    restoredRef.current = {}
+    if (city?.defaultRent     && !touchedRef.current.rent) setMonthlyRent(String(city.defaultRent))
+    if (city?.medianHomePrice && !touchedRef.current.home) setHomePrice(String(city.medianHomePrice))
   }, [targetCityId])
 
   //, What the household pays now: the current city's rent and costs until the user types their own
@@ -547,7 +522,7 @@ export default function RelocationIncomeCalculator() {
 
   //, Auto-fill security deposit when rent changes (2× rent, unless user has typed something)
   useEffect(() => {
-    if (housingMode !== 'rent' || securityDeposit) return
+    if (housingMode !== 'rent' || securityDeposit || touchedRef.current.deposit) return
     const rent = parseMoney(monthlyRent)
     if (rent > 0) setSecurityDeposit(String(rent * 2))
     // securityDeposit is deliberately not a dependency: listing it would refill the field the moment a user clears it.

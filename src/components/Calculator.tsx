@@ -26,6 +26,7 @@ import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import MoveSummary from "./MoveSummary";
 import { compareMove, type Item, type OneTimeCosts } from "../lib/relocationMove";
+import { setShared } from "../lib/shareParams";
 
 /** Inputs the "enter yours" buttons in the move card can jump to on this page. */
 const MOVE_IDS: Record<string, string> = {
@@ -298,6 +299,11 @@ function startCityFor(state: StateCode | undefined, defaultState: StateCode, def
   return (cities.find((c) => !String(c.id).startsWith("other-")) ?? cities[0])?.id ?? "";
 }
 
+// What each field holds before the visitor or a link changes it (the home price, property tax and rent start from the target city where known).
+const STARTING = {
+  salary: "150000", k401: "10", downPct: "20", ratePct: "6.5", termYears: "30", homeInsMonthly: "150", hoaMonthly: "0", pmiAnnualPct: "0", rentersInsMonthly: "20", parkingMonthly: "150", homePrice: "450000", propertyTaxPct: "1.0", rentMonthly: "2200",
+};
+
 export default function Calculator({
   initialFromState,
   initialToState,
@@ -309,9 +315,9 @@ export default function Calculator({
   const hasMounted = useRef(false);
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
-  const [salary, setSalary] = useState<string>("150000");
+  const [salary, setSalary] = useState<string>(STARTING.salary);
   const [filing, setFiling] = useState<FilingStatus>("single");
-  const [k401Pct, setK401Pct] = useState<string>("10");
+  const [k401Pct, setK401Pct] = useState<string>(STARTING.k401);
 
   const [fromState, setFromState] = useState<StateCode>(initialFromState ?? "ny");
   const [toState, setToState] = useState<StateCode>(initialToState ?? "nc");
@@ -345,19 +351,19 @@ export default function Calculator({
   // ── Buy inputs ──────────────────────────────────────────────────────────
   // Start from the starting target city's Census figures right away, so the first answer already uses the defaults it keeps after loading.
   const startCity = findCity(toCityId);
-  const [homePrice, setHomePrice] = useState<string>(startCity?.medianHomePrice ? String(startCity.medianHomePrice) : "450000");
-  const [downPct, setDownPct] = useState<string>("20");
-  const [ratePct, setRatePct] = useState<string>("6.5");
-  const [termYears, setTermYears] = useState<string>("30");
-  const [propertyTaxPct, setPropertyTaxPct] = useState<string>(startCity?.propertyTaxPct ? String(startCity.propertyTaxPct) : "1.0");
-  const [homeInsMonthly, setHomeInsMonthly] = useState<string>("150");
-  const [hoaMonthly, setHoaMonthly] = useState<string>("0");
-  const [pmiAnnualPct, setPmiAnnualPct] = useState<string>("0");
+  const [homePrice, setHomePrice] = useState<string>(startCity?.medianHomePrice ? String(startCity.medianHomePrice) : STARTING.homePrice);
+  const [downPct, setDownPct] = useState<string>(STARTING.downPct);
+  const [ratePct, setRatePct] = useState<string>(STARTING.ratePct);
+  const [termYears, setTermYears] = useState<string>(STARTING.termYears);
+  const [propertyTaxPct, setPropertyTaxPct] = useState<string>(startCity?.propertyTaxPct ? String(startCity.propertyTaxPct) : STARTING.propertyTaxPct);
+  const [homeInsMonthly, setHomeInsMonthly] = useState<string>(STARTING.homeInsMonthly);
+  const [hoaMonthly, setHoaMonthly] = useState<string>(STARTING.hoaMonthly);
+  const [pmiAnnualPct, setPmiAnnualPct] = useState<string>(STARTING.pmiAnnualPct);
 
   // ── Rent inputs ─────────────────────────────────────────────────────────
-  const [rentMonthly, setRentMonthly] = useState<string>(startCity?.defaultRent ? String(startCity.defaultRent) : "2200");
-  const [rentersInsMonthly, setRentersInsMonthly] = useState<string>("20");
-  const [parkingMonthly, setParkingMonthly] = useState<string>("150");
+  const [rentMonthly, setRentMonthly] = useState<string>(startCity?.defaultRent ? String(startCity.defaultRent) : STARTING.rentMonthly);
+  const [rentersInsMonthly, setRentersInsMonthly] = useState<string>(STARTING.rentersInsMonthly);
+  const [parkingMonthly, setParkingMonthly] = useState<string>(STARTING.parkingMonthly);
 
   // ── Net worth & COL overrides ────────────────────────────────────────────
   const [netWorth, setNetWorth] = useState<string>("");
@@ -503,26 +509,26 @@ export default function Calculator({
     qs.set("filing", filing);
     qs.set("mode", mode);
 
-    if (salary !== "") qs.set("salary", salary);
-    if (k401Pct !== "") qs.set("k401", k401Pct);
+    setShared(qs, "salary", salary, STARTING.salary);
+    setShared(qs, "k401", k401Pct, STARTING.k401);
     if (fromCityId !== "") qs.set("fromCity", fromCityId);
     if (toCityId !== "") qs.set("toCity", toCityId);
     if (fromCityOther !== "") qs.set("fromOther", fromCityOther);
     if (toCityOther !== "") qs.set("toOther", toCityOther);
     if (currentHousingMonthly !== "") qs.set("currentHousing", currentHousingMonthly);
 
-    if (homePrice !== "") qs.set("homePrice", homePrice);
-    if (downPct !== "") qs.set("downPct", downPct);
-    if (ratePct !== "") qs.set("ratePct", ratePct);
-    if (termYears !== "") qs.set("termYears", termYears);
-    if (propertyTaxPct !== "") qs.set("propertyTaxPct", propertyTaxPct);
-    if (homeInsMonthly !== "") qs.set("homeInsMonthly", homeInsMonthly);
-    if (hoaMonthly !== "") qs.set("hoaMonthly", hoaMonthly);
-    if (pmiAnnualPct !== "") qs.set("pmiAnnualPct", pmiAnnualPct);
+    setShared(qs, "homePrice", homePrice, STARTING.homePrice);
+    setShared(qs, "downPct", downPct, STARTING.downPct);
+    setShared(qs, "ratePct", ratePct, STARTING.ratePct);
+    setShared(qs, "termYears", termYears, STARTING.termYears);
+    setShared(qs, "propertyTaxPct", propertyTaxPct, STARTING.propertyTaxPct);
+    setShared(qs, "homeInsMonthly", homeInsMonthly, STARTING.homeInsMonthly);
+    setShared(qs, "hoaMonthly", hoaMonthly, STARTING.hoaMonthly);
+    setShared(qs, "pmiAnnualPct", pmiAnnualPct, STARTING.pmiAnnualPct);
 
-    if (rentMonthly !== "") qs.set("rentMonthly", rentMonthly);
-    if (rentersInsMonthly !== "") qs.set("rentersInsMonthly", rentersInsMonthly);
-    if (parkingMonthly !== "") qs.set("parkingMonthly", parkingMonthly);
+    setShared(qs, "rentMonthly", rentMonthly, STARTING.rentMonthly);
+    setShared(qs, "rentersInsMonthly", rentersInsMonthly, STARTING.rentersInsMonthly);
+    setShared(qs, "parkingMonthly", parkingMonthly, STARTING.parkingMonthly);
 
     if (netWorth !== "")     qs.set("netWorth",     netWorth);
     if (colGroceries !== "") qs.set("colGroceries", colGroceries);

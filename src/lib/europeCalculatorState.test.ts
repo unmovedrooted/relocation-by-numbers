@@ -44,7 +44,8 @@ describe("Europe calculator URL state", () => {
     expect(state.destinationRent).toBe("");
     expect(state.carCostMonthly).toBe("487.25");
     const output = buildEuropeSearchParams(state);
-    expect(output.has("rent")).toBe(false);
+    expect(output.get("rent")).toBe("");
+    expect(initialize(output.toString()).destinationRent).toBe("");
     expect(output.get("salary")).toBe("123456.780");
   });
 
