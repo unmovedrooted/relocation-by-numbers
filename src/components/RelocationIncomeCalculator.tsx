@@ -243,7 +243,7 @@ function buildScenarioUrl(state: {
   homePrice: string; downPct: string; mortgageRate: string; termYears: string; hoa: string
   movingTruck: string; securityDeposit: string; furnitureBudget: string; miscMoving: string
   leaseBreak: string; overlapMonths: string; moveFees: string
-  curIncome1: string; curIncome2: string; curHousing: string; curLiving: string
+  curIncome1: string; curIncome2: string; curHousing: string; curLiving: string; costs: LivingCosts
   typed: string[]
 }): string {
   const url = new URL(window.location.href)
@@ -278,6 +278,11 @@ function buildScenarioUrl(state: {
   url.searchParams.set('curIncome2',       state.curIncome2)
   url.searchParams.set('curHousing',       state.curHousing)
   url.searchParams.set('curLiving',        state.curLiving)
+  // The page address may still hold costs from the link that opened it, so estimates remove them.
+  for (const [key, value] of Object.entries(state.costs)) {
+    if (state.typed.includes('costs')) url.searchParams.set(key, String(value))
+    else url.searchParams.delete(key)
+  }
   url.searchParams.set('typed',            state.typed.join(','))
   return url.toString()
 }
@@ -448,7 +453,6 @@ export default function RelocationIncomeCalculator() {
   const [costs, setCosts] = useState<LivingCosts>(() =>
     getPrefillCosts(findCity('raleigh-nc'), 'couple', 0)
   )
-  const [costsManuallyEdited, setCostsManuallyEdited] = useState(false)
 
   //, Results / UI state
   const [results,    setResults]    = useState<Results | null>(null)
@@ -497,6 +501,15 @@ export default function RelocationIncomeCalculator() {
       touchedRef.current = t
       setTouchedState(t)
     }
+
+    // Living costs travel only when the sender typed their own; otherwise the city's estimates apply.
+    if (typedKeys.includes('costs')) {
+      setCosts(prev => {
+        const next = { ...prev }
+        for (const key of Object.keys(next) as (keyof LivingCosts)[]) next[key] = numOr(p.get(key) ?? '', next[key])
+        return next
+      })
+    }
   }, [])
 
   //, Auto-fill rent + home price when target city changes
@@ -529,18 +542,16 @@ export default function RelocationIncomeCalculator() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthlyRent, housingMode])
 
-  //, Auto-prefill living costs unless manually edited
+  //, Auto-prefill living costs unless the user typed their own
   useEffect(() => {
-    if (costsManuallyEdited) return
+    if (touchedRef.current.costs) return
     const city = findCity(targetCityId)
     setCosts(getPrefillCosts(city, householdType, children))
-  }, [targetCityId, householdType, children, costsManuallyEdited])
-
-  useEffect(() => { setCostsManuallyEdited(false) }, [targetCityId])
+  }, [targetCityId, householdType, children])
 
   // Choosing a different target city replaces the city-based estimates, so those figures go back to estimates.
   const changeTargetCity = (id: string) => {
-    markTouched('rent', false); markTouched('home', false); markTouched('deposit', false)
+    markTouched('rent', false); markTouched('home', false); markTouched('deposit', false); markTouched('costs', false)
     setSecurityDeposit('')
     setTargetCityId(id)
   }
@@ -560,7 +571,7 @@ export default function RelocationIncomeCalculator() {
   }
 
   const handleCostChange = (key: keyof LivingCosts, val: string) => {
-    setCostsManuallyEdited(true)
+    markTouched('costs')
     setCosts(prev => ({ ...prev, [key]: parseFloat(val) || 0 }))
   }
 
@@ -657,7 +668,7 @@ export default function RelocationIncomeCalculator() {
       currentHousing: item('curHousing', parseFloat(curHousing) || 0),
       targetHousing:  housingMode === 'rent' ? item('rent', housingCost) : { amount: housingCost, estimated: true },
       currentLiving:  item('curLiving', parseFloat(curLiving) || 0),
-      targetLiving:   { amount: totalLiving, estimated: !costsManuallyEdited },
+      targetLiving:   { amount: totalLiving, estimated: !touched.costs },
       oneTime: buildOneTimeCosts({
         buying, homePrice: parseFloat(homePrice) || 0, downPct: numOr(downPct, 10), targetState, touched,
         movingTruck, miscMoving, furnitureBudget, leaseBreak, moveFees, securityDeposit, overlapMonths,
@@ -715,7 +726,7 @@ export default function RelocationIncomeCalculator() {
     housingMode, monthlyRent, rentersInsurance,
     homePrice, downPct, mortgageRate, termYears, hoa,
     movingTruck, securityDeposit, furnitureBudget, miscMoving,
-    leaseBreak, overlapMonths, moveFees, curIncome1, curIncome2, curHousing, curLiving, costsManuallyEdited, touched,
+    leaseBreak, overlapMonths, moveFees, curIncome1, curIncome2, curHousing, curLiving, touched,
     costs,
   ])
 
@@ -750,7 +761,6 @@ export default function RelocationIncomeCalculator() {
     setCurIncome1(''); setCurIncome2(''); setCurHousing(''); setCurLiving('')
     touchedRef.current = {}; setTouchedState({})
     setCosts(getPrefillCosts(findCity('raleigh-nc'), 'couple', 0))
-    setCostsManuallyEdited(false)
     setResults(null); setError('')
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, '', window.location.pathname)
@@ -767,7 +777,7 @@ export default function RelocationIncomeCalculator() {
       housingMode, monthlyRent, rentersInsurance,
       homePrice, downPct, mortgageRate, termYears, hoa,
       movingTruck, securityDeposit, furnitureBudget, miscMoving,
-      leaseBreak, overlapMonths, moveFees, curIncome1, curIncome2, curHousing, curLiving,
+      leaseBreak, overlapMonths, moveFees, curIncome1, curIncome2, curHousing, curLiving, costs,
       typed: Object.keys(touchedRef.current).filter(k => touchedRef.current[k]),
     })
 

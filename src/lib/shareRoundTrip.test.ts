@@ -225,6 +225,15 @@ describe("a link's own relocation figures", () => {
     expect(read().get("rent")).toBe(String(getCityDefaultsUsd("JP-TYO")!.monthlyDefaults.rent));
   });
 
+  it("loads Asia estimates again on returning from a city that has none", { timeout: 30_000 }, async () => {
+    const { runtime, read } = await open("AsiaRelocationCalculator", link("toCountry=TH&toCityCode=TH-BKK", figures));
+    expect(getCityDefaultsUsd("TH-CNX")).toBeNull();
+    choose(runtime, "TH-BKK", "TH-CNX");
+    expect(picked(read(), figures)).toEqual(expected(figures));
+    choose(runtime, "TH-CNX", "TH-BKK");
+    expect(read().get("rent")).toBe(String(getCityDefaultsUsd("TH-BKK")!.monthlyDefaults.rent));
+  });
+
   it("still loads International estimates when another city is chosen afterwards", { timeout: 30_000 }, async () => {
     const { runtime, read } = await open("InternationalRelocationCalculator", link("toCountry=PT&toCityCode=PT-LIS", figures));
     choose(runtime, "PT-LIS", "PT-OPO");
@@ -233,7 +242,7 @@ describe("a link's own relocation figures", () => {
 });
 
 describe("the household relocation calculator's shared link", () => {
-  const share = async (query: string) => {
+  const share = async (query: string, edit?: (runtime: InstanceType<typeof react.Runtime>) => void) => {
     let copied = "";
     vi.stubGlobal("navigator", { clipboard: { writeText: async (url: string) => void (copied = url) } });
     const { runtime } = await open("RelocationIncomeCalculator", `income1=100000&${query}`);
@@ -241,6 +250,7 @@ describe("the household relocation calculator's shared link", () => {
     const calculate = find(runtime.tree, (e) => e.type === "button" && String(e.props.children).includes("See if this move works"))!;
     (calculate.props.onClick as () => void)();
     runtime.settle();
+    edit?.(runtime);
     const button = find(runtime.tree, (e) => e.type === "button" && (e.props.onClick as { name?: string } | undefined)?.name === "handleSave")!;
     await (button.props.onClick as () => Promise<void>)();
     return new URL(copied).searchParams;
@@ -255,5 +265,48 @@ describe("the household relocation calculator's shared link", () => {
   it("keeps the sender's own rent and home price for a city other than the starting one", async () => {
     const out = await share("targetState=tx&targetCityId=austin-tx&typed=rent,home&monthlyRent=4321&homePrice=765000");
     expect([out.get("monthlyRent"), out.get("homePrice")]).toEqual(["4321", "765000"]);
+  });
+
+  const COSTS = words("groceries utilities transportation healthcare childcare miscellaneous");
+  const sent = `targetState=tx&targetCityId=austin-tx&typed=costs&${COSTS.map((k, i) => `${k}=${700 + i}`).join("&")}`;
+  const costsIn = (out: URLSearchParams) => COSTS.map((k) => out.get(k));
+  const type = (runtime: InstanceType<typeof react.Runtime>, id: string, value: string) => {
+    const input = find(runtime.tree, (e) => e.props.id === id)!;
+    (input.props.onChange as (e: unknown) => void)({ target: { value } });
+    runtime.settle();
+  };
+
+  /** The living costs the form shows. */
+  const shown = (runtime: InstanceType<typeof react.Runtime>) => COSTS.map((k) => String(find(runtime.tree, (e) => e.props.id === `in-cost-${k}`)!.props.value));
+
+  it("shows and keeps the sender's own living costs", async () => {
+    let screen: string[] = [];
+    const out = await share(sent, (runtime) => void (screen = shown(runtime)));
+    expect(screen).toEqual(["700", "701", "702", "703", "704", "705"]);
+    expect(costsIn(out)).toEqual(["700", "701", "702", "703", "704", "705"]);
+    expect(out.get("typed")).toBe("costs");
+  });
+
+  it("carries a living cost the sender types, with the rest of the costs on screen", async () => {
+    const out = await share("targetState=tx&targetCityId=austin-tx", (runtime) => type(runtime, "in-cost-groceries", "999"));
+    expect(out.get("groceries")).toBe("999");
+    expect(COSTS.filter((k) => !out.get(k))).toEqual([]);
+    let screen: string[] = [];
+    await share(out.toString(), (runtime) => void (screen = shown(runtime)));
+    expect(screen).toEqual(costsIn(out));
+  });
+
+  it("leaves estimated living costs out of the link", async () => {
+    expect(costsIn(await share("targetState=tx&targetCityId=austin-tx"))).toEqual(COSTS.map(() => null));
+  });
+
+  it("drops a link's living costs once another target city is chosen", async () => {
+    const out = await share(sent, (runtime) => {
+      const select = find(runtime.tree, (e) => e.type === "select" && e.props.value === "austin-tx")!;
+      (select.props.onChange as (e: unknown) => void)({ target: { value: "nyc-ny" } });
+      runtime.settle();
+      expect(find(runtime.tree, (e) => e.props.id === "in-cost-groceries")!.props.value).not.toBe(700);
+    });
+    expect(costsIn(out)).toEqual(COSTS.map(() => null));
   });
 });

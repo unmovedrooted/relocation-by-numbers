@@ -399,9 +399,11 @@ export default function AsiaRelocationCalculator() {
   }, [toCountry, toCities, toCityCode]);
 
   useEffect(() => {
-    if (!selectedCityDefaults || !qsHydrated) return;
+    if (!qsHydrated) return;
     if (lastDefaultedCityCode.current === toCityCode) return;
+    // Remembered for a city without estimates too, so going back to the previous city loads its estimates again.
     lastDefaultedCityCode.current = toCityCode;
+    if (!selectedCityDefaults) return;
 
     const d = selectedCityDefaults;
 
