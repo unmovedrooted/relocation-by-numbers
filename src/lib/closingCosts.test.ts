@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EXTRA_PLACES, FEE_DEFAULTS, FILLED_PLACES, closingCosts, propertyTaxPct, transferTaxes, washingtonReet, type ClosingInputs, type TaxContext } from "./closingCosts";
 import { STATES } from "./states";
 
-const ctx = (place: string, price: number, loan = 0, extra: Partial<TaxContext> = {}): TaxContext => ({ place, price, loan, closingYear: 2026, singleFamily: true, waLocalPct: 0, ...extra });
+const ctx = (place: string, price: number, loan = 0, extra: Partial<TaxContext> = {}): TaxContext => ({ place, price, loan, closingYear: 2026, singleFamily: true, ...extra });
 const amounts = (c: TaxContext) => Object.fromEntries(transferTaxes(c).map((t) => [t.key, Math.round(t.amount * 100) / 100]));
 
 describe("transfer taxes, hand-calculated", () => {
@@ -42,7 +42,7 @@ describe("transfer taxes, hand-calculated", () => {
   it("Washington is graduated and its thresholds rise in 2027", () => {
     expect(washingtonReet(600_000, 2026)).toBeCloseTo(5_775 + 960, 6);
     expect(washingtonReet(600_000, 2027)).toBeCloseTo(6_061 + 627.2, 6);
-    expect(amounts(ctx("wa", 500_000, 0, { waLocalPct: 0.5 }))).toEqual({ "wa-state": 5_500, "wa-local": 2_500 });
+    expect(amounts(ctx("wa", 500_000, 0, { localPct: 0.5 }))).toEqual({ "wa-state": 5_500, "wa-local": 2_500 });
   });
   it("Philadelphia, North Carolina, Arizona and Texas", () => {
     expect(amounts(ctx("phl", 300_000)).phl).toBeCloseTo(13_734, 2);
@@ -53,7 +53,7 @@ describe("transfer taxes, hand-calculated", () => {
 });
 
 const base: ClosingInputs = {
-  role: "buyer", place: "phl", price: 300_000, loan: 240_000, closingYear: 2026, singleFamily: true, waLocalPct: 0, customTransferPct: 0, negotiableSharePct: 50,
+  role: "buyer", place: "phl", price: 300_000, loan: 240_000, closingYear: 2026, singleFamily: true, customTransferPct: 0, negotiableSharePct: 50,
   originationPct: 1, lenderFees: 1_000, titlePct: 0.5, recording: 200, attorney: 0, inspection: 400, taxMonths: 0, insuranceYear: 0, commissionPct: 5, otherFees: 0,
 };
 
@@ -76,7 +76,7 @@ describe("closingCosts", () => {
   });
 
   it("a place that is not filled in uses the visitor's rate and says so", () => {
-    const r = closingCosts({ ...base, place: "oh", customTransferPct: 0.4 });
+    const r = closingCosts({ ...base, place: "ks", customTransferPct: 0.4 });
     expect(r.filled).toBe(false);
     expect(r.taxes).toBeCloseTo(1_200, 6);
   });

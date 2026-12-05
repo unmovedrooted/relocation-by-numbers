@@ -33,7 +33,7 @@ const faqSchema = { "@context": "https://schema.org", "@type": "FAQPage", mainEn
 const webAppSchema = {
   "@context": "https://schema.org", "@type": "WebApplication", name: "Closing Costs Calculator", url: CANONICAL, description: DESCRIPTION,
   applicationCategory: "FinanceApplication", operatingSystem: "Any", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  featureList: ["Buyer and seller estimates", "Transfer and mortgage taxes filled in for selected states and cities", "New York mansion tax and New York City mortgage recording tax", "Editable fees and prepaid items", "PDF and CSV export, shareable links"],
+  featureList: ["Buyer and seller estimates", "Transfer and mortgage taxes filled in for 42 states and Washington, D.C.", "New York mansion tax and New York City mortgage recording tax", "Editable fees and prepaid items", "PDF and CSV export, shareable links"],
   author: { "@type": "Organization", name: "Relocation by Numbers", url: SITE_URL },
 };
 const breadcrumbSchema = {
@@ -72,7 +72,7 @@ export default function Page() {
           <section aria-labelledby="how-heading" className="rounded-2xl bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.10)] ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
             <h2 id="how-heading" className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">How it works</h2>
             <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300 sm:text-base">
-              <p>Transfer and mortgage taxes are filled in for Arizona, Florida (including Miami-Dade), Georgia, Nevada, New York State, New York City, North Carolina, Philadelphia, Texas, Washington and Washington, D.C. Elsewhere you enter the transfer tax rate.</p>
+              <p>Transfer and mortgage taxes are filled in for 42 states and Washington, D.C., with separate entries for places such as New York City, Chicago, Philadelphia, Pittsburgh, Miami-Dade and Northern Virginia. For Alaska, Idaho, Indiana, Kansas, Mississippi, New Mexico, Utah and Wyoming you enter the rate. Where part of a tax depends on the county or town, check the local field.</p>
               <p>Who pays some of these taxes is a matter of custom or contract, so you can change your share. Every fee is a planning estimate to replace with quotes, and property tax paid in advance uses the Census Bureau median rate for the place.</p>
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">

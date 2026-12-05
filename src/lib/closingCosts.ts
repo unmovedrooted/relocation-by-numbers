@@ -1,10 +1,12 @@
 import { governmentCity, governmentState } from "./governmentData";
 import { STATES, type StateCode } from "./states";
+import { LOCAL_RATES, addTransferTaxes, perUnit } from "./transferTaxRules";
 
 /**
  * Closing costs for a home purchase or sale.
  *
- * Transfer and mortgage recording taxes are filled in only where the rate was read from an official source (verified 2026-12-04);
+ * Transfer and mortgage recording taxes are filled in only where the rate was read from an official source (verified 2026-12-04;
+ * most states are in transferTaxRules.ts);
  * everywhere else the visitor enters it. Every other fee here is a planning estimate, not a published rate.
  */
 
@@ -17,10 +19,21 @@ export const EXTRA_PLACES = [
   { value: "fl-md", label: "Miami-Dade County, Florida", state: "fl" },
   { value: "nv-clark", label: "Clark County (Las Vegas), Nevada", state: "nv" },
   { value: "nv-washoe", label: "Washoe or Churchill County, Nevada", state: "nv" },
+  { value: "il-chicago", label: "Chicago, Illinois", state: "il" },
+  { value: "ma-barn", label: "Barnstable County (Cape Cod), Massachusetts", state: "ma" },
+  { value: "mn-metro", label: "Hennepin or Ramsey County, Minnesota", state: "mn" },
+  { value: "or-wash", label: "Washington County, Oregon", state: "or" },
+  { value: "pa-pit", label: "Pittsburgh", state: "pa" },
+  { value: "va-nova", label: "Northern Virginia", state: "va" },
+  { value: "va-hr", label: "Hampton Roads, Virginia", state: "va" },
 ] as const;
 
 /** Places whose transfer taxes are filled in. */
-export const FILLED_PLACES: readonly string[] = ["az", "dc", "fl", "fl-md", "ga", "nv", "nv-clark", "nv-washoe", "ny", "nyc", "nc", "phl", "tx", "wa"];
+export const FILLED_PLACES: readonly string[] = [
+  "al", "ar", "az", "ca", "co", "ct", "dc", "de", "fl", "fl-md", "ga", "hi", "ia", "il", "il-chicago", "ky", "la", "ma", "ma-barn", "md", "me", "mi",
+  "mn", "mn-metro", "mo", "mt", "nc", "nd", "ne", "nh", "nj", "nv", "nv-clark", "nv-washoe", "ny", "nyc", "oh", "ok", "or", "or-wash", "pa",
+  "pa-pit", "phl", "ri", "sc", "sd", "tn", "tx", "va", "va-hr", "va-nova", "vt", "wa", "wi", "wv",
+];
 
 export const stateOf = (place: string): StateCode | null => {
   const extra = EXTRA_PLACES.find((p) => p.value === place);
@@ -48,13 +61,13 @@ export type TaxContext = {
   closingYear: number;
   /** Miami-Dade charges a surtax on property that is not a single-family home. */
   singleFamily: boolean;
-  /** Local real estate excise tax rate in Washington, percent. */
-  waLocalPct: number;
+  /** Local tax rate in percent for the places in LOCAL_RATES; left out, their starting figure is used. */
+  localPct?: number;
+  /** The buyer will live there (Hawaii and Vermont charge more otherwise). Left out means yes. */
+  homeowner?: boolean;
 };
 
 const nn = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
-/** Taxes charged "per $X or fraction thereof". */
-const perUnit = (amount: number, unit: number, rate: number) => (amount > 0 ? Math.ceil(amount / unit - 1e-9) * rate : 0);
 
 export const NYC_SUPPLEMENTAL = [
   { from: 2_000_000, rate: 0.0025 }, { from: 3_000_000, rate: 0.005 }, { from: 5_000_000, rate: 0.0125 }, { from: 10_000_000, rate: 0.0225 },
@@ -73,6 +86,7 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
   const price = nn(ctx.price);
   const loan = nn(ctx.loan);
   const out: TaxLine[] = [];
+  const localPct = ctx.localPct ?? LOCAL_RATES[ctx.place]?.defaultPct ?? 0;
   const add = (key: string, label: string, amount: number, payer: Role, negotiable = false) => { if (amount > 0) out.push({ key, label, amount, payer, negotiable }); };
 
   switch (ctx.place) {
@@ -122,7 +136,7 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
     }
     case "wa":
       add("wa-state", "Washington real estate excise tax (graduated state rate)", washingtonReet(price, ctx.closingYear), "seller", true);
-      add("wa-local", `Local real estate excise tax (${nn(ctx.waLocalPct)}%)`, (price * nn(ctx.waLocalPct)) / 100, "seller", true);
+      add("wa-local", `Local real estate excise tax (${nn(localPct)}%)`, (price * nn(localPct)) / 100, "seller", true);
       break;
     case "nc":
       add("nc", "North Carolina excise tax on the deed ($1 per $500)", perUnit(price, 500, 1), "seller");
@@ -131,7 +145,8 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
       add("az", "Arizona real property transfer fee ($2)", price > 0 ? 2 : 0, "buyer", true);
       break;
     default:
-      break; // "tx" has no real estate transfer tax; other places are entered by the visitor.
+      // The other filled states. "tx" has no real estate transfer tax; places not filled in are entered by the visitor.
+      addTransferTaxes(ctx.place, { price, loan, localPct, homeowner: ctx.homeowner ?? true }, add);
   }
   return out;
 }
@@ -159,7 +174,8 @@ export type ClosingInputs = {
   loan: number;
   closingYear: number;
   singleFamily: boolean;
-  waLocalPct: number;
+  localPct?: number;
+  homeowner?: boolean;
   /** Transfer tax percent entered by the visitor for places that are not filled in. */
   customTransferPct: number;
   /** Your share of a negotiable transfer tax, percent. */
@@ -198,7 +214,9 @@ export type ClosingResult = Readonly<{
 /** Census median property tax rate for the place, percent a year; null without one. */
 export function propertyTaxPct(place: string): number | null {
   if (place === "nyc") return governmentCity("nyc-ny")?.census?.propertyTaxRatePct ?? null;
-  if (place === "phl") return governmentCity("philadelphia-pa")?.census?.propertyTaxRatePct ?? governmentState("pa")?.census?.propertyTaxRatePct ?? null;
+  const city = ({ phl: "philadelphia-pa", "pa-pit": "pittsburgh-pa", "il-chicago": "chicago-il" } as Record<string, string>)[place];
+  const cityRate = city ? governmentCity(city)?.census?.propertyTaxRatePct : undefined;
+  if (cityRate !== undefined && cityRate !== null) return cityRate;
   const state = stateOf(place);
   return state ? governmentState(state)?.census?.propertyTaxRatePct ?? null : null;
 }
@@ -213,7 +231,7 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const add = (label: string, amount: number, kind: CostLine["kind"]) => { if (amount > 0.004) lines.push({ label, amount, kind }); };
 
   // A seller's loan is being paid off, not recorded, so it triggers no new mortgage tax.
-  for (const t of transferTaxes({ place: i.place, price, loan: buying ? loan : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, waLocalPct: i.waLocalPct })) {
+  for (const t of transferTaxes({ place: i.place, price, loan: buying ? loan : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
     if (t.negotiable) add(`${t.label}, your share ${Math.round(share * 100)}%`, t.amount * share, "tax");
     else if (t.payer === i.role) add(t.label, t.amount, "tax");
   }

@@ -11,6 +11,7 @@ import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { buildMortgageLink } from "../lib/mortgageLink";
 import { STATES } from "../lib/states";
+import { HOMEOWNER_QUESTIONS, LOCAL_RATES, NO_TAX_NOTES, startingBuyerShare } from "../lib/transferTaxRules";
 import {
   EXTRA_PLACES,
   FEE_DEFAULTS as F,
@@ -79,7 +80,9 @@ export default function ClosingCostsCalculator() {
   const [payoff, setPayoff] = useState(DEFAULTS.loanSeller);
   const [year, setYear] = useState(() => String(Math.max(2026, new Date().getFullYear())));
   const [singleFamily, setSingleFamily] = useState(true);
-  const [waLocal, setWaLocal] = useState("0");
+  // Blank means the starting figure for the place.
+  const [local, setLocal] = useState("");
+  const [homeowner, setHomeowner] = useState(true);
   const [custom, setCustom] = useState("0");
   const [share, setShare] = useState("");
   const [origination, setOrigination] = useState(String(F.originationPct));
@@ -95,7 +98,7 @@ export default function ClosingCostsCalculator() {
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
   const FIELDS: [string, string, (v: string) => void][] = [
-    ["price", price, setPrice], ["loan", loan, setLoan], ["payoff", payoff, setPayoff], ["year", year, setYear], ["walocal", waLocal, setWaLocal],
+    ["price", price, setPrice], ["loan", loan, setLoan], ["payoff", payoff, setPayoff], ["year", year, setYear], ["local", local, setLocal],
     ["custom", custom, setCustom], ["share", share, setShare], ["orig", origination, setOrigination], ["lender", lenderFees, setLenderFees],
     ["title", title, setTitle], ["recording", recording, setRecording], ["attorney", attorney, setAttorney], ["inspection", inspection, setInspection],
     ["taxm", taxMonths, setTaxMonths], ["ins", insurance, setInsurance], ["comm", commission, setCommission], ["other", otherFees, setOtherFees],
@@ -112,6 +115,7 @@ export default function ClosingCostsCalculator() {
     const r = qs.get("role"); if (r === "buyer" || r === "seller") setRole(r);
     const p = qs.get("place"); if (p && placeName(p)) setPlace(p);
     const sf = qs.get("sf"); if (sf === "0" || sf === "1") setSingleFamily(sf === "1");
+    const home = qs.get("home"); if (home === "0" || home === "1") setHomeowner(home === "1");
   // Hydration runs once, on arrival.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -123,18 +127,21 @@ export default function ClosingCostsCalculator() {
     qs.set("role", role);
     if (place) qs.set("place", place);
     qs.set("sf", singleFamily ? "1" : "0");
+    if (!homeowner) qs.set("home", "0");
     for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
     setQS(qs);
   // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, place, singleFamily, fieldKey]);
+  }, [role, place, singleFamily, homeowner, fieldKey]);
 
   const buying = role === "buyer";
   const isNy = place === "ny" || place === "nyc";
   const titleDefault = buying ? F.titleBuyerPct : F.titleSellerPct;
   const attorneyDefault = isNy ? F.attorneyNy : F.attorney;
-  // Where who pays a transfer tax is a matter of custom, start with the seller paying; Philadelphia and Arizona's flat fee start split.
-  const defaultShare = (side: Role) => (place === "phl" || place === "az" ? 50 : side === "buyer" ? 0 : 100);
+  // Where the law names no single payer, each place has a starting split that the visitor can change.
+  const defaultShare = (side: Role) => (side === "buyer" ? startingBuyerShare(place) : 100 - startingBuyerShare(place));
+  const localRate = LOCAL_RATES[place];
+  const localPct = local === "" ? undefined : num(local);
 
   // The visitor's own side uses what they typed; the other side of the deal uses the starting estimates.
   const build = (side: Role): ClosingInputs => {
@@ -143,7 +150,7 @@ export default function ClosingCostsCalculator() {
     return {
       role: side, place, price: num(price),
       loan: !mine && side === "buyer" ? num(price) * 0.8 : side === "buyer" ? num(loan) : num(payoff),
-      closingYear: num(year), singleFamily, waLocalPct: num(waLocal),
+      closingYear: num(year), singleFamily, localPct, homeowner,
       customTransferPct: mine ? num(custom) : 0,
       negotiableSharePct: mine ? myShare : 100 - myShare,
       originationPct: num(origination), lenderFees: num(lenderFees),
@@ -163,7 +170,7 @@ export default function ClosingCostsCalculator() {
   const ready = input.price > 0 && place !== "";
   const name = placeName(place) ?? "your state";
   const filled = FILLED_PLACES.includes(place);
-  const negotiable = transferTaxes({ place, price: input.price, loan: input.loan, closingYear: input.closingYear, singleFamily, waLocalPct: Math.max(num(waLocal), 0.01) }).some((t) => t.negotiable);
+  const negotiable = transferTaxes({ place, price: input.price, loan: input.loan, closingYear: input.closingYear, singleFamily, localPct, homeowner }).some((t) => t.negotiable);
   const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)`;
   const answer = buying
     ? `Buying a ${money(input.price)} home in ${name} takes about ${money(result.cash)} in cash: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance.`
@@ -235,8 +242,8 @@ export default function ClosingCostsCalculator() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm sm:col-span-2">
-                <div className={labelHeadCls}>Where is the home?<InfoTip text="Works for any state. Transfer taxes are filled in where they have been checked against an official source; elsewhere you enter your rate." /></div>
-                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom("0"); }}>
+                <div className={labelHeadCls}>Where is the home?<InfoTip text="Works for any state. Transfer taxes are filled in where they have been checked against an official source; elsewhere you enter your rate. Some counties and cities have their own entry." /></div>
+                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom("0"); setLocal(""); setHomeowner(true); }}>
                   <option value="">Choose a state or city</option>
                   {PLACE_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </select>
@@ -250,8 +257,14 @@ export default function ClosingCostsCalculator() {
                     <div className={labelHeadCls}>Year of closing<InfoTip text="Washington raises its excise tax price thresholds for sales from January 1, 2027." /></div>
                     <select className={inputCls} value={year} onChange={(e) => setYear(e.target.value)}><option value="2026">2026</option><option value="2027">2027 or later</option></select>
                   </label>
-                  {field("Local excise tax (%)", waLocal, setWaLocal, { tip: "Cities and counties can add their own real estate excise tax. Ask your escrow company for the local rate." })}
                 </>
+              )}
+              {localRate && field(localRate.label, local, setLocal, { placeholder: `${localRate.defaultPct}`, tip: localRate.tip })}
+              {HOMEOWNER_QUESTIONS[place] && (
+                <label className="flex items-start gap-2 text-sm text-slate-700 sm:col-span-2 dark:text-slate-300">
+                  <input type="checkbox" className="mt-1" checked={homeowner} onChange={(e) => setHomeowner(e.target.checked)} />
+                  <span>{HOMEOWNER_QUESTIONS[place]}</span>
+                </label>
               )}
               {place === "fl-md" && (
                 <label className="flex items-start gap-2 text-sm text-slate-700 sm:col-span-2 dark:text-slate-300">
@@ -264,7 +277,7 @@ export default function ClosingCostsCalculator() {
             </div>
             {place !== "" && (
               <p className={`mt-3 text-xs leading-5 ${filled ? "text-slate-500 dark:text-slate-400" : "text-amber-700 dark:text-amber-300"}`}>
-                {place === "tx" ? "Texas: the state constitution bars a tax on transferring real estate, so none is added." : filled ? `Transfer taxes for ${name} are filled in from official sources.` : `Transfer taxes for ${name} are not filled in yet; enter your rate above.`}
+                {NO_TAX_NOTES[place] ?? (filled ? `Transfer taxes for ${name} are filled in from official sources.${localRate ? " Check the local rate above." : ""}` : `Transfer taxes for ${name} are not filled in yet; enter your rate above.`)}
               </p>
             )}
           </div>
