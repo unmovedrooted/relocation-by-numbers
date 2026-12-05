@@ -1,4 +1,4 @@
-import { citiesForState, findCity } from "../lib/cities";
+import { citiesForState, cityOptionLabel, findCity } from "../lib/cities";
 import { STATES, type StateCode } from "../lib/states";
 
 /** The "other-xx" entries stand for anywhere in the state that is not listed; they use statewide figures. */
@@ -40,7 +40,7 @@ export default function StateCityFields({ stateText = "State", cityText = "City"
         <div className={labelCls}>{cityText}</div>
         <select className={`${selectCls} disabled:opacity-60`} value={cityId} disabled={!state} onChange={(e) => onChange(e.target.value)}>
           {!state && <option value="">Choose a state first</option>}
-          {state !== "" && citiesForState(state as StateCode).map((c) => <option key={c.id} value={c.id}>{isElsewhere(c.id) ? "Elsewhere in the state" : c.name}</option>)}
+          {state !== "" && citiesForState(state as StateCode).map((c) => <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>)}
         </select>
       </label>
     </>

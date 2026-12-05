@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ExampleResultsNotice from "./ExampleResultsNotice";
 import MobileResultBar from "./MobileResultBar";
 import { STATES, type StateCode } from "../lib/states";
-import { citiesForState, findCity } from "../lib/cities";
+import { citiesForState, cityOptionLabel, findCity } from "../lib/cities";
 import { isAllowedCompareRoute } from "../lib/compare";
 import {
   estimateNetAnnual,
@@ -1155,7 +1155,7 @@ export default function Calculator({
                 >
                   <option value="">Select city</option>
                   {fromCities.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}{c.tier ? `, ${c.tier}` : ""}</option>
+                    <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>
                   ))}
                 </select>
               </label>
@@ -1188,7 +1188,7 @@ export default function Calculator({
                 >
                   <option value="">Select city</option>
                   {toCities.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}{c.tier ? `, ${c.tier}` : ""}</option>
+                    <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>
                   ))}
                 </select>
               </label>

@@ -454,6 +454,11 @@ export function findCity(id: string) {
   return CITIES.find((c) => c.id === id);
 }
 
+/** What a visitor sees in a city list. The "other-xx" entries stand for anywhere in the state that is not listed. */
+export function cityOptionLabel(c: Pick<City, "id" | "name">): string {
+  return c.id.startsWith("other-") ? "Elsewhere in the state" : c.name;
+}
+
 // ======================================================
 // Major-only helpers (for compare pages + dropdowns)
 // ======================================================

@@ -4,7 +4,7 @@ import { buildFireLink } from "@/lib/fireLink";
 import { estimateLivingCosts } from "@/lib/livingCostEstimate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STATES, type StateCode } from "../lib/states";
-import { citiesForState, findCity } from "../lib/cities";
+import { citiesForState, cityOptionLabel, findCity } from "../lib/cities";
 import type { FilingStatus } from "../lib/tax";
 import { computeUsCityResult, type UsCompareResult } from "../lib/compareEngines/us";
 import { computeIntlCityResult } from "../lib/compareEngines/international";
@@ -128,7 +128,7 @@ function CityPicker({
         <div className={labelHeadCls}>{label} city</div>
         <select className={selectCls} value={cityId} onChange={(e) => onChange(stateCode, e.target.value)}>
           {cities.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
+            <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>
           ))}
         </select>
       </label>

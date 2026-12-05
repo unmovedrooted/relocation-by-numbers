@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { STATES, type StateCode } from '@/lib/states'
-import { citiesForState, findCity, type City } from '@/lib/cities'
+import { citiesForState, cityOptionLabel, findCity, type City } from '@/lib/cities'
 import {
   estimateNetAnnual,
   estimateNetBreakdown,
@@ -230,11 +230,6 @@ function getPrefillCosts(city: City | undefined, householdType: HouseholdType, c
         : 0,
     miscellaneous: base.miscellaneous,
   }
-}
-
-function cityLabel(c: City): string {
-  if (c.id.startsWith('other-')) return 'Other'
-  return c.tier ? `${c.name}, ${c.tier}` : c.name
 }
 
 // ─── URL serialise ─────────────────────────────────────────────────────────────
@@ -984,7 +979,7 @@ export default function RelocationIncomeCalculator() {
               <FieldLabel>City (optional)</FieldLabel>
               <select value={currentCityId} onChange={e => setCurrentCityId(e.target.value)} className={selectCls}>
                 {currentCities.map(c => (
-                  <option key={c.id} value={c.id}>{cityLabel(c)}</option>
+                  <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>
                 ))}
               </select>
             </div>
@@ -1006,7 +1001,7 @@ export default function RelocationIncomeCalculator() {
               <FieldLabel>City (optional)</FieldLabel>
               <select value={targetCityId} onChange={e => changeTargetCity(e.target.value)} className={selectCls}>
                 {targetCities.map(c => (
-                  <option key={c.id} value={c.id}>{cityLabel(c)}</option>
+                  <option key={c.id} value={c.id}>{cityOptionLabel(c)}</option>
                 ))}
               </select>
             </div>
