@@ -25,6 +25,8 @@ const FAQ_ITEMS = [
   { q: "How much are closing costs when buying a home?", a: "It depends mostly on the location and the loan. Lender fees, title insurance and recording fees apply almost everywhere, and some places add transfer or mortgage taxes that can be larger than all the fees together. Property tax and insurance collected in advance come on top." },
   { q: "What is cash to close?", a: "The money you still have to bring on closing day: your down payment, closing costs and prepaid items, plus or minus tax adjustments, less the earnest money you already paid and any seller or lender credits." },
   { q: "What does a seller pay at closing?", a: "Usually the real estate commission, any transfer tax the seller owes by law or custom, title and settlement fees, and sometimes an attorney. The mortgage payoff is not a closing cost, but it comes out of the sale price before you receive the rest." },
+  { q: "How much should I have left after closing?", a: "There is no single rule. The calculator shows what your savings would cover after cash to close, moving and first repairs, in months of essential expenses, using under 3, 3 to 6 and 6 or more as a planning guide. Job stability, other debts and the age of the home all matter, and a lender may require reserves of its own." },
+  { q: "How do I compare this with my Loan Estimate?", a: "Copy total closing costs, taxes and government fees, prepaids and initial escrow, and estimated cash to close into the check below the results. To compare two lenders, add the amount each form shows as paid in 5 years, for the same loan type, amount and rate lock." },
   { q: "Who pays the New York mansion tax?", a: "The buyer. New York State charges 1% on homes bought for $1 million or more, and New York City purchases of $2 million or more carry a further supplemental tax at graduated rates." },
   { q: "Why are transfer taxes blank for some states?", a: "A rate is filled in only after it has been checked against an official source. For other states, enter the rate your title company or closing agent quotes. Counties and cities can add their own." },
   { q: "Are these the figures I will see on my closing disclosure?", a: "No. The fees are planning estimates that you can replace. Your lender's Loan Estimate and Closing Disclosure and your title company's quote are the figures to rely on." },
@@ -34,7 +36,7 @@ const faqSchema = { "@context": "https://schema.org", "@type": "FAQPage", mainEn
 const webAppSchema = {
   "@context": "https://schema.org", "@type": "WebApplication", name: "Closing Costs Calculator", url: CANONICAL, description: DESCRIPTION,
   applicationCategory: "FinanceApplication", operatingSystem: "Any", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  featureList: ["Buyer and seller estimates", "Transfer and mortgage taxes filled in for 42 states and Washington, D.C.", "New York mansion tax and New York City mortgage recording tax", "Editable fees and prepaid items", "PDF and CSV export, shareable links"],
+  featureList: ["Buyer and seller estimates", "Transfer and mortgage taxes filled in for 42 states and Washington, D.C.", "New York mansion tax and New York City mortgage recording tax", "Editable fees and prepaid items", "Savings left after closing, down payment comparison and Loan Estimate check", "PDF and CSV export, shareable links"],
   author: { "@type": "Organization", name: "Relocation by Numbers", url: SITE_URL },
 };
 const breadcrumbSchema = {
@@ -58,7 +60,7 @@ export default function Page() {
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">Closing Costs Calculator by State</h1>
             <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300 sm:text-base">How much cash do you need to buy, and how much do you keep when you sell? See taxes and fees line by line.</p>
-            <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 dark:text-slate-400 sm:text-sm">No account or sign-up required. The math runs in your browser; your numbers are kept in the page address so you can share a scenario.</p>
+            <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 dark:text-slate-400 sm:text-sm">No account or sign-up required. The math runs in your browser; the deal figures are kept in the page address so you can share a scenario. Savings, spending and Loan Estimate figures are not.</p>
             <div className="mt-3 text-sm text-slate-500 dark:text-slate-400">
               <Link href="/methodology" className="font-medium text-slate-700 underline underline-offset-4 hover:no-underline dark:text-slate-300">See methodology</Link>
               <span className="mx-2" aria-hidden="true">·</span>
@@ -75,12 +77,15 @@ export default function Page() {
             <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300 sm:text-base">
               <p>Transfer and mortgage taxes are filled in for 42 states and Washington, D.C., with separate entries for places such as New York City, Chicago, Philadelphia, Pittsburgh, Miami-Dade and Northern Virginia. For Alaska, Idaho, Indiana, Kansas, Mississippi, New Mexico, Utah and Wyoming you enter the rate. Where part of a tax depends on the county or town, check the local field.</p>
               <p>Who pays some of these taxes is a matter of custom or contract, so you can change your share. Every fee is a planning estimate to replace with quotes, and property tax paid in advance uses the Census Bureau median rate for the place.</p>
+              <p>For buyers, three optional checks follow the estimate: what your savings cover after closing and moving in, the cash needed at other down payments, and how the figures line up with a lender&apos;s Loan Estimate. Title quotes entered separately replace the percentage estimate, and a newly built home can carry builder fees and the seller&apos;s transfer taxes if your contract says so.</p>
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The closing cost formulas</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Closing costs</strong> = transfer and recording taxes + fees</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash to close</strong> = down payment + closing costs + prepaids + adjustments − earnest money − seller and lender credits</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Interest at closing</strong> = loan × rate ÷ 365 × days from closing to the end of the month</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Left after closing</strong> = savings − cash to close − moving costs − immediate repairs and furnishing</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Months covered</strong> = left after closing ÷ essential monthly expenses</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash from a sale</strong> = sale price − closing costs − mortgage payoff</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Share of price</strong> = closing costs ÷ price</p>
             </blockquote>
@@ -88,7 +93,7 @@ export default function Page() {
 
           <section aria-labelledby="disclaimer-heading" role="note" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm leading-6 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
             <h2 id="disclaimer-heading" className="font-semibold">Before you sign</h2>
-            <p className="mt-2">These are planning estimates, not a closing disclosure and not tax or legal advice. Exemptions, first-time buyer relief, new construction, co-ops and commercial property can change the result. Confirm the figures with your lender, title company or real estate attorney.</p>
+            <p className="mt-2">These are planning estimates, not a closing disclosure and not tax or legal advice. Exemptions, first-time buyer relief, new-construction contracts, co-ops and commercial property can change the result. Confirm the figures with your lender, title company or real estate attorney.</p>
           </section>
 
           <section aria-labelledby="faq-heading">

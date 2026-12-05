@@ -54,8 +54,11 @@ export type TaxLine = Readonly<{
   negotiable: boolean;
 }>;
 
-/** Only New York treats these differently: no mortgage recording tax on a co-op apartment loan. */
-export type PropertyType = "house" | "condo" | "coop";
+/**
+ * The kind of home. A townhouse here is one owned with its land (legally a condo is "condo"). A co-op is a purchase of shares:
+ * no tax or insurance escrow is assumed for one, and in New York its loan carries no mortgage recording tax.
+ */
+export type PropertyType = "house" | "townhouse" | "condo" | "coop";
 
 export type TaxContext = {
   place: string;
@@ -109,7 +112,7 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
       if (loan > 0 && ctx.propertyType !== "coop") {
         if (nyc) {
           // One- and two-family houses: the first $10,000 is not subject to the 0.3% transit portion.
-          const exclusion = ctx.propertyType === "house" ? Math.min(loan, 10_000) * 0.003 : 0;
+          const exclusion = ctx.propertyType === "house" || ctx.propertyType === "townhouse" ? Math.min(loan, 10_000) * 0.003 : 0;
           add("mrt", `NYC mortgage recording tax (${loan < 500_000 ? "2.05%" : "2.175%"} of the loan)`, loan * (loan < 500_000 ? 0.0205 : 0.02175) - exclusion, "buyer");
         } else add("mrt", `New York mortgage recording tax (${nn(localPct)}% of the loan)`, (loan * nn(localPct)) / 100, "buyer");
       }
@@ -173,6 +176,7 @@ export const FEE_DEFAULTS = Object.freeze({
   attorneyNy: 2_000,
   inspection: 450,
   insuranceYear: 1_800,
+  insuranceMonths: 2,
   taxMonths: 3,
   commissionPct: 5,
 });
@@ -225,6 +229,15 @@ export type ClosingInputs = {
   /** For a buyer, a credit from the seller; for a seller, the credit given to the buyer. */
   sellerCredit?: number;
   lenderCredit?: number;
+  /** Months of homeowners insurance a lender collects into escrow, on top of the first year. */
+  insuranceMonths?: number;
+  /** Dollar quotes for title work. Entering either one replaces the percentage estimate. */
+  titleLender?: number;
+  titleOwner?: number;
+  /** Fees a builder or developer charges the buyer of a new home. */
+  builderFees?: number;
+  /** The contract moves the seller's transfer taxes to the buyer, as new-construction contracts sometimes do. */
+  sellerTaxesToBuyer?: boolean;
 };
 
 export type LoanProgram = "conventional" | "fha" | "va" | "usda";
@@ -283,6 +296,8 @@ export type ClosingResult = Readonly<{
   sellerCredit: number;
   lenderCredit: number;
   downPayment: number;
+  /** Transfer taxes, recording taxes and the recording fee: section E of a Loan Estimate. */
+  governmentFees: number;
   /** True when this place's transfer taxes are filled in from an official source. */
   filled: boolean;
 }>;
@@ -313,7 +328,9 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const loanTotal = loan + financedFee;
   // A seller's loan is being paid off, not recorded, so it triggers no new mortgage tax.
   for (const t of transferTaxes({ place: i.place, propertyType: i.propertyType, price, loan: buying ? loanTotal : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
-    if (t.negotiable) add(`${t.label}, your share ${Math.round(share * 100)}%`, t.amount * share, "tax");
+    const shifted = i.sellerTaxesToBuyer === true && (t.payer === "seller" || t.negotiable);
+    if (shifted) { if (buying) add(`${t.label}, paid by you under the contract`, t.amount, "tax"); }
+    else if (t.negotiable) add(`${t.label}, your share ${Math.round(share * 100)}%`, t.amount * share, "tax");
     else if (t.payer === i.role) add(t.label, t.amount, "tax");
   }
   if (!filled) add("Transfer taxes (your rate)", (price * nn(i.customTransferPct)) / 100, "tax");
@@ -326,14 +343,23 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
       if (financedFee === 0 && programFee > 0) add(`${PROGRAM_FEE_NAME[i.loanProgram!]} (${feePct}%)`, programFee, "fee");
     }
     add("HOA, condo or co-op fees", nn(i.hoaFees ?? 0), "fee");
-    add("Title insurance and settlement", (price * nn(i.titlePct)) / 100, "fee");
+    if (i.titleLender === undefined && i.titleOwner === undefined) add("Title insurance and settlement", (price * nn(i.titlePct)) / 100, "fee");
+    else {
+      add("Title search, settlement and lender's policy", nn(i.titleLender ?? 0), "fee");
+      add("Owner's title insurance (optional)", nn(i.titleOwner ?? 0), "fee");
+    }
+    add("Builder or developer fees", nn(i.builderFees ?? 0), "fee");
     add("Recording fees", nn(i.recording), "fee");
     add("Attorney", nn(i.attorney), "fee");
     add("Inspection", nn(i.inspection), "fee");
     add("Other fees", nn(i.otherFees), "fee");
+    // Escrow is something a lender collects. A co-op's property tax is paid by the building through the monthly maintenance.
+    const escrow = loan > 0 && i.propertyType !== "coop";
     const rate = propertyTaxPct(i.place);
-    if (rate !== null) add(`Property tax collected up front (${nn(i.taxMonths)} months)`, ((price * rate) / 100 / 12) * nn(i.taxMonths), "prepaid");
+    if (escrow && rate !== null) add(`Property tax collected up front (${nn(i.taxMonths)} months)`, ((price * rate) / 100 / 12) * nn(i.taxMonths), "prepaid");
     add("First year of homeowners insurance", nn(i.insuranceYear), "prepaid");
+    const reserve = nn(i.insuranceMonths ?? 0);
+    if (escrow) add(`Homeowners insurance held in escrow (${reserve} ${reserve === 1 ? "month" : "months"})`, (nn(i.insuranceYear) / 12) * reserve, "prepaid");
     const days = prepaidInterestDays(i.closingDate);
     if (loan > 0 && days !== null && nn(i.ratePct ?? 0) > 0) add(`Interest to the end of the month (${days} ${days === 1 ? "day" : "days"})`, ((loanTotal * nn(i.ratePct!)) / 100 / 365) * days, "prepaid");
   } else {
@@ -360,6 +386,7 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const cash = buying ? downPayment + total + prepaids + proration - sellerCredit - lenderCredit : price - total - loan - sellerCredit - proration;
   return {
     lines, taxes, fees, prepaids, total, downPayment, filled,
+    governmentFees: taxes + (buying ? nn(i.recording) : 0),
     pctOfPrice: price > 0 ? total / price : 0,
     cash, cashToClose: buying ? cash - earnestMoney : cash, loanTotal, financedFee, prepaidInterest, proration, earnestMoney, sellerCredit, lenderCredit,
   };

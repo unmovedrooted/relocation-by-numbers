@@ -211,6 +211,7 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
 
 /** Mistakes found and fixed, newest first. */
 export const CORRECTIONS: readonly { date: string; calculator: string; text: string }[] = [
+  { date: "2026-12-05", calculator: "Closing Costs", text: "Cash purchases and New York co-op purchases were shown property tax collected up front into a lender's escrow. There is no lender escrow without a loan, and a co-op's property tax is paid through its maintenance charge, so neither is added now. Buyers with a loan now also see an estimate for homeowners insurance held in escrow." },
   { date: "2026-12-05", calculator: "Fixer-Upper", text: "In Live in it and Rent it out, the finished value less the total project cost was labelled equity. With a loan or cash in the project those are different figures. It is now labelled value less total cost, and equity (finished value less the loan still owed) is shown separately." },
   { date: "2026-12-04", calculator: "Closing Costs", text: "Buyer estimates for New York outside New York City left out the mortgage recording tax, understating costs by about 1% of the loan or more. It is now included, with a field for your county's rate." },
   { date: "2026-12-04", calculator: "Closing Costs", text: "New York co-op purchases were charged mortgage recording tax. Co-ops can now be selected and are not charged it." },
