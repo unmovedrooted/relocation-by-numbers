@@ -85,6 +85,7 @@ const PAY_TAX_NAV_LINKS = [
 
 const HOUSING_NAV_LINKS = [
   { href: "/housing-affordability-calculator", label: "Affordability" },
+  { href: "/fixer-upper-calculator", label: "Fixer-Upper" },
   { href: "/mortgage-calculator",   label: "Mortgage" },
   { href: "/rent-vs-buy-calculator", label: "Rent vs. Buy" },
 ];

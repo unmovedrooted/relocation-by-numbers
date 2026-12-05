@@ -22,6 +22,7 @@ const CALCULATORS: Calc[] = [
   { href: "/compare", title: "City Pair Comparisons", desc: "Ready-made two-city comparisons of pay, taxes, and monthly budget.", cat: "Relocation" },
   { href: "/one-income-relocation-calculator", title: "One vs Two Income Relocation", desc: "Can you afford the move on one income? Housing burden, taxes, and the second income needed.", cat: "Relocation" },
   // Housing
+  { href: "/fixer-upper-calculator", title: "Fixer-Upper Calculator", desc: "The all-in cost of a house that needs work, the break-even price and the most you should offer.", cat: "Housing" },
   { href: "/mortgage-calculator", title: "Mortgage Calculator", desc: "Monthly payment, cash to close, DTI, rent-vs-buy break-even, and amortization.", cat: "Housing" },
   { href: "/rent-vs-buy-calculator", title: "Rent vs. Buy Calculator", desc: "Compare buying vs. renting-and-investing by net worth, with a break-even year.", cat: "Housing" },
   { href: "/housing-affordability-calculator", title: "Housing Affordability", desc: "How much rent or house can you afford? 30% rent rule and 28/36 DTI guidelines.", cat: "Housing" },

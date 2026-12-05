@@ -1,0 +1,580 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import AssumptionsCard, { sourceFor } from "./AssumptionsCard";
+import ChangeNote from "./ChangeNote";
+import { useChangeNote } from "@/lib/useChangeNote";
+import MobileResultBar from "./MobileResultBar";
+import SavedScenariosPanel from "./SavedScenariosPanel";
+import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
+import { STATES } from "../lib/states";
+import {
+  DEFAULT_INPUTS as D,
+  RENOVATION_ITEMS,
+  SENSITIVITY_OVERRUNS,
+  analyze,
+  nycTransferTaxRate,
+  sensitivity,
+  verdict,
+  type ClosingMode,
+  type Financing,
+  type FixerInputs,
+  type RenovationItemKey,
+  type Strategy,
+} from "../lib/fixerUpper";
+
+function money(n: number | null, digits = 0) {
+  if (n === null || !Number.isFinite(n)) return "n/a";
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
+}
+const pct = (n: number | null, digits = 1) => (n === null || !Number.isFinite(n) ? "n/a" : `${(n * 100).toFixed(digits)}%`);
+const num = (v: string) => {
+  const x = Number(v);
+  return v.trim() !== "" && Number.isFinite(x) ? x : 0;
+};
+function getQS() {
+  if (typeof window === "undefined") return new URLSearchParams();
+  return new URLSearchParams(window.location.search);
+}
+function setQS(params: URLSearchParams) {
+  if (typeof window === "undefined") return;
+  const qs = params.toString();
+  window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+}
+
+const inputCls =
+  "h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-cyan-500/15 disabled:opacity-70 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800";
+const labelHeadCls = "mb-1 text-xs font-medium leading-4 text-slate-600 dark:text-slate-400";
+const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800";
+const cardHead = "mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100";
+const smallButton =
+  "inline-flex items-center justify-center rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="group relative ml-1 inline-flex align-middle">
+      <button type="button" aria-label="More info" className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</button>
+      <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
+    </span>
+  );
+}
+
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${value === o.value ? "bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white" : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-3 ${strong ? "mt-2 border-t border-slate-200 pt-2 dark:border-slate-800" : ""}`}>
+      <span className={strong ? "font-semibold text-slate-900 dark:text-slate-100" : ""}>{label}</span>
+      <span className="font-semibold text-slate-900 dark:text-slate-100">{value}</span>
+    </div>
+  );
+}
+
+const blankItems = () => Object.fromEntries(RENOVATION_ITEMS.map((i) => [i.key, ""])) as Record<RenovationItemKey, string>;
+
+export default function FixerUpperCalculator() {
+  const hasMounted = useRef(false);
+
+  // Purchase
+  const [price, setPrice] = useState(String(D.purchasePrice));
+  const [closingMode, setClosingMode] = useState<ClosingMode>(D.closingMode);
+  const [closing, setClosing] = useState(String(D.closingValue));
+  const [premium, setPremium] = useState(String(D.premiumPct));
+  // Renovation
+  const [renovation, setRenovation] = useState(String(D.renovationBudget));
+  const [contingency, setContingency] = useState(String(D.contingencyPct));
+  const [itemized, setItemized] = useState(false);
+  const [items, setItems] = useState<Record<RenovationItemKey, string>>(blankItems);
+  // Holding
+  const [months, setMonths] = useState(String(D.months));
+  const [tax, setTax] = useState(String(D.taxMonthly));
+  const [insurance, setInsurance] = useState(String(D.insuranceMonthly));
+  const [utilities, setUtilities] = useState(String(D.utilitiesMonthly));
+  // Financing
+  const [financing, setFinancing] = useState<Financing>(D.financing);
+  const [ltc, setLtc] = useState(String(D.loanToCostPct));
+  const [rate, setRate] = useState(String(D.ratePct));
+  const [points, setPoints] = useState(String(D.pointsPct));
+  const [interestOnly, setInterestOnly] = useState(D.interestOnly);
+  const [term, setTerm] = useState(String(D.termYears));
+  const [financeRenovation, setFinanceRenovation] = useState(D.financeRenovation);
+  // Exit
+  const [strategy, setStrategy] = useState<Strategy>(D.strategy);
+  const [arv, setArv] = useState(String(D.arv));
+  const [broker, setBroker] = useState(String(D.brokerPct));
+  const [location, setLocation] = useState("");
+  const [transfer, setTransfer] = useState(String(D.customTransferPct));
+  const [target, setTarget] = useState(String(D.targetProfitPct));
+
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
+
+  const itemTotal = RENOVATION_ITEMS.reduce((sum, i) => sum + Math.max(0, num(items[i.key])), 0);
+  const renovationBudget = itemized ? itemTotal : num(renovation);
+
+  // ── QS HYDRATION ──
+  useEffect(() => {
+    const qs = getQS();
+    const strings: Record<string, (v: string) => void> = {
+      price: setPrice, closing: setClosing, premium: setPremium, reno: setRenovation, cont: setContingency, months: setMonths, tax: setTax,
+      ins: setInsurance, util: setUtilities, ltc: setLtc, rate: setRate, pts: setPoints, term: setTerm, arv: setArv, broker: setBroker,
+      transfer: setTransfer, target: setTarget,
+    };
+    for (const [k, setter] of Object.entries(strings)) {
+      const v = qs.get(k);
+      if (v !== null) setter(v);
+    }
+    const cm = qs.get("cm");
+    if (cm === "usd" || cm === "pct") setClosingMode(cm);
+    const fin = qs.get("fin");
+    if (fin === "cash" || fin === "loan") setFinancing(fin);
+    const io = qs.get("io");
+    if (io === "0" || io === "1") setInterestOnly(io === "1");
+    const fr = qs.get("freno");
+    if (fr === "0" || fr === "1") setFinanceRenovation(fr === "1");
+    const strat = qs.get("strat");
+    if (strat === "sell" || strat === "keep") setStrategy(strat);
+    const loc = qs.get("loc");
+    if (loc !== null && (loc === "" || loc === "nyc" || STATES.some((s) => s.code === loc))) setLocation(loc);
+    if (qs.get("items") === "1") {
+      setItemized(true);
+      setItems((prev) => {
+        const next = { ...prev };
+        for (const i of RENOVATION_ITEMS) next[i.key] = qs.get(`i_${i.key}`) ?? "";
+        return next;
+      });
+    }
+  }, []);
+
+  // ── QS SYNC ──
+  useEffect(() => {
+    if (!hasMounted.current) { hasMounted.current = true; return; }
+    const qs = new URLSearchParams();
+    const entries: [string, string][] = [
+      ["price", price], ["cm", closingMode], ["closing", closing], ["premium", premium], ["reno", renovation], ["cont", contingency],
+      ["months", months], ["tax", tax], ["ins", insurance], ["util", utilities], ["fin", financing], ["strat", strategy], ["arv", arv],
+      ["broker", broker], ["loc", location], ["transfer", transfer], ["target", target],
+    ];
+    if (financing === "loan") entries.push(["ltc", ltc], ["rate", rate], ["pts", points], ["io", interestOnly ? "1" : "0"], ["term", term], ["freno", financeRenovation ? "1" : "0"]);
+    if (itemized) {
+      entries.push(["items", "1"]);
+      for (const i of RENOVATION_ITEMS) entries.push([`i_${i.key}`, items[i.key]]);
+    }
+    for (const [key, value] of entries) if (value !== "") qs.set(key, value);
+    setQS(qs);
+  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target]);
+
+  const input: FixerInputs = {
+    purchasePrice: num(price), closingMode, closingValue: num(closing), premiumPct: num(premium), renovationBudget, contingencyPct: num(contingency),
+    months: num(months), taxMonthly: num(tax), insuranceMonthly: num(insurance), utilitiesMonthly: num(utilities), financing,
+    loanToCostPct: num(ltc), ratePct: num(rate), pointsPct: num(points), interestOnly, termYears: num(term), financeRenovation,
+    strategy, arv: num(arv), brokerPct: num(broker), transferPreset: location === "nyc" ? "nyc" : "custom", customTransferPct: num(transfer), targetProfitPct: num(target),
+  };
+  const inputKey = JSON.stringify(input);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const result = useMemo(() => analyze(input), [inputKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const table = useMemo(() => sensitivity(input), [inputKey]);
+  const answer = verdict(input, result);
+
+  const inputsReady = input.purchasePrice > 0 && input.arv > 0;
+  const selling = strategy === "sell";
+  const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : "Equity at completion";
+  const locationName = location === "nyc" ? "New York City" : STATES.find((s) => s.code === location)?.name ?? "your location";
+  const transferRate = location === "nyc" ? nycTransferTaxRate(input.arv) : Math.max(0, num(transfer)) / 100;
+
+  // Switching between dollars and percent keeps the same closing cost.
+  const switchClosingMode = (mode: ClosingMode) => {
+    if (mode === closingMode) return;
+    const p = num(price);
+    const v = num(closing);
+    if (p > 0 && closing !== "") setClosing(String(mode === "usd" ? Math.round((p * v) / 100) : Math.round((v / p) * 100000) / 1000));
+    setClosingMode(mode);
+  };
+
+  const { note: changeNote, dismiss: dismissChangeNote } = useChangeNote(
+    {
+      price: { label: "purchase price", value: price },
+      closing: { label: "closing costs", value: closing },
+      premium: { label: "buyer's premium", value: premium },
+      reno: { label: "renovation budget", value: String(renovationBudget) },
+      cont: { label: "contingency", value: contingency },
+      months: { label: "months to complete", value: months },
+      tax: { label: "property tax", value: tax },
+      ins: { label: "insurance", value: insurance },
+      util: { label: "utilities", value: utilities },
+      fin: { label: "financing", value: financing },
+      ltc: { label: "loan-to-cost", value: ltc },
+      rate: { label: "interest rate", value: rate },
+      pts: { label: "points", value: points },
+      strat: { label: "exit strategy", value: strategy },
+      arv: { label: "after-repair value", value: arv },
+      broker: { label: "broker fee", value: broker },
+      loc: { label: "location", value: location },
+      transfer: { label: "transfer tax", value: transfer },
+      target: { label: "target profit", value: target },
+    },
+    [{ label: selling ? "profit" : "equity", value: inputsReady ? result.profit : null, format: (n) => money(n) }],
+  );
+
+  const exportRows: CsvRow[] = [
+    { Metric: "Purchase price", Value: money(input.purchasePrice) },
+    { Metric: "Buyer closing costs", Value: money(result.closing) },
+    { Metric: "Auction or buyer's premium", Value: money(result.premium) },
+    { Metric: "Renovation with contingency", Value: money(result.renovation) },
+    { Metric: `Holding costs (${input.months} months)`, Value: money(result.holding) },
+    { Metric: "Financing costs (points and interest)", Value: money(result.financingCosts) },
+    { Metric: "All-in cost", Value: money(result.allInCost) },
+    { Metric: "Loan amount", Value: money(result.loanAmount) },
+    { Metric: "Cash needed out of pocket", Value: money(result.cashNeeded) },
+    { Metric: "After-repair value", Value: money(input.arv) },
+    ...(selling
+      ? [
+          { Metric: "Selling costs", Value: money(result.sale.sellingCosts) },
+          { Metric: "Net sale proceeds", Value: money(result.sale.netProceeds) },
+          { Metric: "Profit or loss", Value: money(result.profit) },
+          { Metric: "Return on total project cost", Value: pct(result.roi) },
+          { Metric: "Annualized return", Value: pct(result.annualizedRoi) },
+        ]
+      : [
+          { Metric: "Equity at completion", Value: money(result.profit) },
+          { Metric: "All-in cost as a share of after-repair value", Value: pct(result.allInToArv) },
+        ]),
+    { Metric: "Break-even purchase price", Value: money(result.breakEvenPrice) },
+    { Metric: `Maximum offer for a ${input.targetProfitPct}% target`, Value: money(result.maxOffer) },
+    { Metric: "70% rule of thumb", Value: money(result.seventyPercentRule) },
+    { Metric: "Verdict", Value: answer.text },
+  ];
+
+  const handleExportCsv = () => downloadCsv("fixer-upper", exportRows);
+  const handleExportPdf = () =>
+    downloadPdfReport({
+      filename: "fixer-upper",
+      title: "Fixer-Upper Cost and Offer",
+      subtitle: answer.text,
+      rows: exportRows as PdfRow[],
+      footerNote: "Planning estimate only. Not financial, legal or construction advice. relocationbynumbers.com",
+    });
+
+  const getCurrentScenario = () => ({
+    label: `Fixer-upper: ${money(input.purchasePrice)} purchase, ${money(input.arv)} after repair`,
+    url: typeof window !== "undefined" ? window.location.pathname + window.location.search : "/fixer-upper-calculator",
+    subtitle: `All-in ${money(result.allInCost)}, ${profitLabel.toLowerCase()} ${money(result.profit)}`,
+    source: "Fixer-Upper",
+  });
+
+  const field = (label: string, value: string, setter: (v: string) => void, opts?: { step?: string; tip?: string; placeholder?: string; disabled?: boolean }) => (
+    <label className="text-sm">
+      <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
+      <input className={inputCls} type="number" inputMode="decimal" min="0" step={opts?.step ?? "any"} value={value} disabled={opts?.disabled} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
+    </label>
+  );
+
+  const toneCls = {
+    good: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100",
+    caution: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100",
+    risk: "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100",
+  }[answer.tone];
+
+  return (
+    <div className="text-slate-900 dark:text-slate-100">
+      <div className="lg:hidden">
+        <MobileResultBar targetId="fixer-results" summary={inputsReady ? `${profitLabel}: ${money(result.profit)}, max offer ${money(result.maxOffer)}` : null} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* INPUTS */}
+        <div className="space-y-3">
+          <div className={cardCls}>
+            <div className={cardHead}>Purchase</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("Purchase price ($)", price, setPrice, { tip: "What you expect to pay for the property as it stands." })}
+              <div className="text-sm">
+                <div className={labelHeadCls}>Buyer closing costs<InfoTip text="Title, attorney, lender and recording fees you pay when you buy. Enter dollars or a percent of the price. In New York, a mansion tax applies to many purchases of $1 million or more; add it here." /></div>
+                <div className="flex items-center gap-2">
+                  <input aria-label="Buyer closing costs" className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={closing} onChange={(e) => setClosing(e.target.value)} placeholder=" " />
+                  <Segmented label="Closing costs unit" value={closingMode} onChange={switchClosingMode} options={[{ value: "usd", label: "$" }, { value: "pct", label: "%" }]} />
+                </div>
+              </div>
+              {field("Auction or buyer's premium (% of price)", premium, setPremium, { tip: "An extra fee many auctions add on top of the winning bid. Leave at 0 for a normal sale." })}
+            </div>
+          </div>
+
+          <div className={cardCls}>
+            <div className={cardHead}>Renovation</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {itemized
+                ? field("Renovation budget ($)", String(itemTotal), () => {}, { disabled: true, tip: "The total of the items below." })
+                : field("Renovation budget ($)", renovation, setRenovation, { tip: "Your best estimate of the work before any cushion. Contractor bids are far better than a guess." })}
+              {field("Contingency (%)", contingency, setContingency, { tip: "A cushion for surprises, added to the budget. 15% is a common planning figure; older or auction homes often need more." })}
+            </div>
+            <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" className="mt-1" checked={itemized} onChange={(e) => setItemized(e.target.checked)} />
+              <span>Itemize the renovation budget</span>
+            </label>
+            {itemized && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {RENOVATION_ITEMS.map((i) => (
+                  <label key={i.key} className="text-sm">
+                    <div className={labelHeadCls}>{i.label} ($)</div>
+                    <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={items[i.key]} onChange={(e) => setItems((prev) => ({ ...prev, [i.key]: e.target.value }))} placeholder="0" />
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className={cardCls}>
+            <div className={cardHead}>Holding period</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("Months to complete", months, setMonths, { tip: "From closing on the purchase until the home is sold or finished. Permits and delays often add months." })}
+              {field("Property tax ($/month)", tax, setTax)}
+              {field("Insurance ($/month)", insurance, setInsurance, { tip: "Vacant homes under renovation often need a builder's risk or vacant property policy, which can cost more." })}
+              {field("Utilities ($/month)", utilities, setUtilities)}
+            </div>
+          </div>
+
+          <div className={cardCls}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Financing</div>
+              <Segmented<Financing> label="Financing" value={financing} onChange={setFinancing} options={[{ value: "cash", label: "Cash" }, { value: "loan", label: "Loan" }]} />
+            </div>
+            {financing === "cash" ? (
+              <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">Paying cash: there are no points or interest. The opportunity cost of your cash is not counted.</p>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {field("Loan-to-cost (%)", ltc, setLtc, { tip: "The share of the cost the lender funds: the purchase price, plus the renovation budget with contingency if you finance it." })}
+                  {field("Interest rate (% a year)", rate, setRate)}
+                  {field("Points (% of loan)", points, setPoints, { tip: "Upfront lender fee. One point is 1% of the loan." })}
+                  {!interestOnly && field("Loan term (years)", term, setTerm, { tip: "Used for the monthly payment when the loan is not interest-only." })}
+                </div>
+                <div className="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-300">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-1" checked={interestOnly} onChange={(e) => setInterestOnly(e.target.checked)} />
+                    <span>Interest-only during the holding period</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-1" checked={financeRenovation} onChange={(e) => setFinanceRenovation(e.target.checked)} />
+                    <span>The loan also funds the renovation budget</span>
+                  </label>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Interest is figured on the full loan for the whole holding period. Lenders that release renovation money in draws would charge somewhat less.</p>
+              </>
+            )}
+          </div>
+
+          <div className={cardCls}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Exit</div>
+              <Segmented<Strategy> label="Exit strategy" value={strategy} onChange={setStrategy} options={[{ value: "sell", label: "Sell (flip)" }, { value: "keep", label: "Keep (live in or hold)" }]} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("After-repair value ($)", arv, setArv, { tip: "What the home should be worth once the work is done, based on recent sales of similar renovated homes nearby." })}
+              {field(selling ? "Target profit (% of project cost)" : "Target cushion (% of project cost)", target, setTarget, { tip: selling ? "The profit you want, as a share of total project cost. It sets the maximum offer." : "How much more than your all-in cost you want the finished home to be worth. It sets the maximum offer." })}
+              {selling && (
+                <>
+                  {field("Broker fee (% of sale)", broker, setBroker)}
+                  <label className="text-sm">
+                    <div className={labelHeadCls}>Where is the property?<InfoTip text="Choose New York City to apply its transfer taxes. For anywhere else, enter your state, county and city transfer tax as one percent." /></div>
+                    <select className={inputCls} value={location} onChange={(e) => setLocation(e.target.value)}>
+                      <option value="">Choose a place</option>
+                      <option value="nyc">New York City (preset)</option>
+                      {STATES.map((s) => <option key={s.code} value={s.code}>{s.code === "ny" ? "New York (outside New York City)" : s.name}</option>)}
+                    </select>
+                  </label>
+                  {location === "nyc" ? (
+                    <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">
+                      New York City preset: city transfer tax of 1% at $500,000 or less and 1.425% above, plus the state&apos;s 0.4%; the state adds 0.25% on homes sold for $3 million or more. At this value that is {pct(transferRate, 3)}.
+                    </p>
+                  ) : (
+                    field("Transfer tax (% of sale)", transfer, setTransfer, { tip: "The seller's share of state, county and city transfer taxes, as a percent of the sale price. Some places have none; check your local rate." })
+                  )}
+                </>
+              )}
+            </div>
+            {!selling && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Keeping the home: no selling costs are counted, and the result is the equity you would hold when the work is done.</p>}
+          </div>
+        </div>
+
+        {/* RESULTS */}
+        <div id="fixer-results" className="scroll-mt-4 space-y-3">
+          <ChangeNote note={changeNote} onDismiss={dismissChangeNote} />
+          {!inputsReady ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
+              Enter a purchase price and an after-repair value to see the numbers.
+            </div>
+          ) : (
+            <>
+              {/* Stays in view on wide screens while the form and the rest of the results scroll. */}
+              <div className={`rounded-2xl border p-4 shadow-[0_10px_30px_rgba(15,23,42,0.12)] lg:sticky lg:top-3 lg:z-30 ${toneCls}`} aria-live="polite">
+                <p className="text-base font-bold leading-snug">{answer.text}</p>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  {[
+                    ["All-in cost", money(result.allInCost)],
+                    [profitLabel, money(result.profit)],
+                    ["Break-even price", money(result.breakEvenPrice)],
+                    [`Max offer (${input.targetProfitPct}% target)`, money(result.maxOffer)],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-xs opacity-80">{k}</dt>
+                      <dd className="text-lg font-bold">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              <div className={cardCls}>
+                <div className={cardHead}>What it really costs</div>
+                <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                  <Row label="Purchase price" value={money(input.purchasePrice)} />
+                  <Row label="Buyer closing costs" value={money(result.closing)} />
+                  {result.premium > 0 && <Row label="Auction or buyer's premium" value={money(result.premium)} />}
+                  <Row label={`Renovation (includes ${money(result.contingency)} contingency)`} value={money(result.renovation)} />
+                  <Row label={`Holding costs, ${input.months} months`} value={money(result.holding)} />
+                  {financing === "loan" && <Row label="Loan points" value={money(result.points)} />}
+                  {financing === "loan" && <Row label="Interest during the hold" value={money(result.interest)} />}
+                  <Row label="All-in cost" value={money(result.allInCost)} strong />
+                  {financing === "loan" && <Row label="Loan amount" value={money(result.loanAmount)} />}
+                  <Row label="Cash needed out of pocket" value={money(result.cashNeeded)} />
+                </div>
+              </div>
+
+              <div className={cardCls}>
+                <div className={cardHead}>{selling ? "If you sell" : "If you keep it"}</div>
+                <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                  <Row label="After-repair value" value={money(input.arv)} />
+                  {selling ? (
+                    <>
+                      <Row label="Broker fee" value={money(result.sale.brokerFee)} />
+                      <Row label={`Transfer tax in ${locationName} (${pct(transferRate, 3)})`} value={money(result.sale.transferTax)} />
+                      <Row label="Net sale proceeds" value={money(result.sale.netProceeds)} strong />
+                      {financing === "loan" && <Row label="Cash at closing after repaying the loan" value={money(result.sale.netProceeds - result.loanPayoff)} />}
+                      <Row label={profitLabel} value={money(result.profit)} />
+                      <Row label="Return on total project cost" value={pct(result.roi)} />
+                      <Row label={`Annualized return (${input.months} months)`} value={pct(result.annualizedRoi)} />
+                      {financing === "loan" && <Row label="Return on your own cash" value={pct(result.cashReturn)} />}
+                    </>
+                  ) : (
+                    <>
+                      <Row label="All-in cost" value={money(result.allInCost)} />
+                      <Row label="Equity at completion (value minus all-in cost)" value={money(result.profit)} strong />
+                      <Row label="All-in cost as a share of value" value={pct(result.allInToArv)} />
+                      {financing === "loan" && <Row label="Loan still owed when the work is done" value={money(result.loanPayoff)} />}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className={cardCls}>
+                <div className={cardHead}>What should you pay?</div>
+                <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                  <Row label="Your price" value={money(input.purchasePrice)} />
+                  <Row label="Break-even purchase price" value={money(result.breakEvenPrice)} />
+                  <Row label={`Maximum offer for a ${input.targetProfitPct}% ${selling ? "profit" : "cushion"}`} value={money(result.maxOffer)} />
+                  <Row label="70% rule of thumb" value={money(result.seventyPercentRule > 0 ? result.seventyPercentRule : null)} />
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  The 70% rule is a rule of thumb: 70% of the after-repair value, minus the renovation with contingency. It ignores your actual closing, holding, financing and selling costs, so treat it as a quick comparison, not an answer. &quot;n/a&quot; means no price works.
+                </p>
+              </div>
+
+              <div className={cardCls}>
+                <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">What if the price or the renovation changes?</div>
+                <div className="mb-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  {selling ? "Profit or loss" : "Equity at completion"} by purchase price. Columns add a renovation overrun on top of your budget and contingency, paid in cash.
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[20rem] text-xs">
+                    <thead>
+                      <tr className="text-left text-slate-500 dark:text-slate-400">
+                        <th scope="col" className="py-1.5 pr-2 font-medium">Purchase price</th>
+                        {SENSITIVITY_OVERRUNS.map((o) => <th key={o} scope="col" className="py-1.5 text-right font-medium">{o}% overrun</th>)}
+                      </tr>
+                    </thead>
+                    <tbody className="text-slate-700 dark:text-slate-300">
+                      {table.map((row, index) => (
+                        <tr key={index} className={`border-t border-slate-100 dark:border-slate-800 ${row.isCurrent ? "bg-slate-100 font-semibold dark:bg-slate-800" : ""}`}>
+                          <th scope="row" className="py-1.5 pr-2 text-left font-medium">{money(row.price)}{row.isCurrent ? " (yours)" : ""}</th>
+                          {row.cells.map((c) => (
+                            <td key={c.overrunPct} className={`py-1.5 text-right font-semibold ${c.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{money(c.profit)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <AssumptionsCard
+                replaceHint="Replace sample values with contractor bids, a lender's quote and recent comparable sales."
+                items={[
+                  { label: "Purchase price", value: money(input.purchasePrice), source: sourceFor(price, String(D.purchasePrice), "sample") },
+                  { label: "Closing costs", value: closingMode === "pct" ? `${closing}% of price` : money(num(closing)), source: sourceFor(`${closingMode}${closing}`, `${D.closingMode}${D.closingValue}`, "planning") },
+                  { label: "Renovation budget", value: money(renovationBudget), source: sourceFor(String(renovationBudget), String(D.renovationBudget), "sample") },
+                  { label: "Contingency", value: `${contingency}%`, source: sourceFor(contingency, String(D.contingencyPct), "planning") },
+                  { label: "Months to complete", value: months, source: sourceFor(months, String(D.months), "planning") },
+                  { label: "Holding costs a month", value: money(num(tax) + num(insurance) + num(utilities)), source: sourceFor(`${tax}/${insurance}/${utilities}`, `${D.taxMonthly}/${D.insuranceMonthly}/${D.utilitiesMonthly}`, "sample") },
+                  { label: "After-repair value", value: money(input.arv), source: sourceFor(arv, String(D.arv), "sample") },
+                  ...(selling ? [{ label: "Broker fee", value: `${broker}%`, source: sourceFor(broker, String(D.brokerPct), "planning") }] : []),
+                  { label: selling ? "Target profit" : "Target cushion", value: `${target}%`, source: sourceFor(target, String(D.targetProfitPct), "planning") },
+                ]}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      {inputsReady && (
+        <div className="mt-4 space-y-3">
+          <div className="rounded-2xl border border-slate-200 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, agent, or contractor.</div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const shareUrl = new URL(window.location.href);
+                      const nav = window.navigator as unknown as { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void>; clipboard: { writeText: (t: string) => Promise<void> } };
+                      if (typeof nav.share === "function") { await nav.share({ title: "Fixer-Upper Calculator", text: answer.text, url: shareUrl.toString() }); setShareStatus("shared"); }
+                      else { await nav.clipboard.writeText(shareUrl.toString()); setShareStatus("copied"); }
+                      window.setTimeout(() => setShareStatus("idle"), 2500);
+                    } catch {
+                      try { await window.navigator.clipboard.writeText(window.location.href); setShareStatus("copied"); } catch { setShareStatus("error"); }
+                      window.setTimeout(() => setShareStatus("idle"), 2500);
+                    }
+                  }}
+                  className={smallButton}
+                >
+                  {shareStatus === "copied" ? "Link copied!" : shareStatus === "shared" ? "Shared!" : shareStatus === "error" ? "Share failed" : "Share scenario"}
+                </button>
+                <button type="button" onClick={handleExportCsv} className={smallButton}>Export CSV</button>
+                <button type="button" onClick={handleExportPdf} className={smallButton}>Export PDF</button>
+              </div>
+            </div>
+          </div>
+          <SavedScenariosPanel getCurrentScenario={getCurrentScenario} />
+        </div>
+      )}
+    </div>
+  );
+}

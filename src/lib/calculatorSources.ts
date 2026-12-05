@@ -20,6 +20,8 @@ const IRB_2024_33: SourceRef = { label: "IRS Internal Revenue Bulletin 2024-33: 
 const CENSUS_ACS: SourceRef = { label: "U.S. Census Bureau, American Community Survey 2020-2024: city rent, home values and property tax defaults", url: "https://www.census.gov/programs-surveys/acs" };
 const BEA_RPP: SourceRef = { label: "Bureau of Economic Analysis, Regional Price Parities: housing price levels by metro area and state", url: "https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area" };
 const CFPB_PMI: SourceRef = { label: "Consumer Financial Protection Bureau: what private mortgage insurance is and when it can be removed", url: "https://www.consumerfinance.gov/ask-cfpb/what-is-private-mortgage-insurance-en-122/" };
+const NYC_RPTT: SourceRef = { label: "New York City Department of Finance: Real Property Transfer Tax rates", url: "https://www.nyc.gov/site/finance/property/property-real-property-transfer-tax-rptt.page" };
+const NYS_TRANSFER: SourceRef = { label: "New York State Department of Taxation and Finance: real estate transfer tax", url: "https://www.tax.ny.gov/bus/transfer/rptidx.htm" };
 const PUB_936: SourceRef = { label: "IRS Publication 936: Home Mortgage Interest Deduction (not modeled here)", url: "https://www.irs.gov/publications/p936" };
 const STATE_SOURCES_LINK: SourceRef = { label: "State income tax rules: the state agency or legislature documents listed by state", url: "/methodology#state-sources" };
 const LOCAL_SOURCES_LINK: SourceRef = { label: "Local income taxes modeled and their sources", url: "/methodology#tax-year-and-sources" };
@@ -48,6 +50,8 @@ const US_TAX_EXCLUSIONS = [
 ];
 
 export type CalculatorInfo = Readonly<{
+  /** Date the sources and limits of this entry were reviewed, when it differs from SOURCES_REVIEWED_ON. */
+  reviewedOn?: string;
   name: string;
   /** True when the calculator's results depend on the U.S. tax rules refreshed for the tax year. */
   taxDriven: boolean;
@@ -134,6 +138,9 @@ export const CALCULATOR_INFO: Readonly<Record<string, CalculatorInfo>> = Object.
   "/investment-calculator": { name: "Investment Calculator", taxDriven: false, sources: [], notes: ["Projects growth from the inputs you enter; no external data source is used."], exclusions: ["A projection, not investment advice; it does not include taxes on gains."] },
   "/mortgage-calculator": { name: "Mortgage Calculator", taxDriven: false, sources: [CENSUS_ACS, BEA_RPP, CFPB_PMI], notes: [HOUSING_NOTE],
     exclusions: ["Does not include moving costs, currency conversion fees or cash reserve requirements.", "Property tax, insurance and closing costs are estimates unless you enter your own."] },
+  "/fixer-upper-calculator": { name: "Fixer-Upper Calculator", taxDriven: false, reviewedOn: "2026-12-04", sources: [NYC_RPTT, NYS_TRANSFER],
+    notes: ["Every cost is your own input. The only built-in rates are the New York City preset: city transfer tax on one- to three-family homes and individual condos or co-ops, and the state transfer tax."],
+    exclusions: ["Income tax on a sale profit, including capital gains, is not included.", "Buyer-paid mansion taxes, lender fees other than points, and loan draw schedules are not modeled; interest is figured on the full loan for the whole holding period.", "Outside New York City you enter the transfer tax yourself; other property types in New York City use different rates.", "It cannot judge the condition of a home, the accuracy of a renovation estimate or the after-repair value."] },
   "/rent-vs-buy-calculator": { name: "Rent vs. Buy Calculator", taxDriven: false, sources: [CENSUS_ACS, BEA_RPP, CFPB_PMI, PUB_936], notes: [HOUSING_NOTE],
     exclusions: ["Does not model income-tax effects (mortgage-interest or SALT deductions, investment taxes), PMI or moving costs.", "Results are highly sensitive to the appreciation and investment-return assumptions."] },
   "/housing-affordability-calculator": { name: "Housing Affordability", taxDriven: false, sources: [CENSUS_ACS, BEA_RPP, CFPB_PMI], notes: [HOUSING_NOTE],

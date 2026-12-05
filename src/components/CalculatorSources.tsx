@@ -3,8 +3,8 @@ import FeedbackBox from "./FeedbackBox";
 import { CALCULATOR_INFO, SOURCES_REVIEWED_ON, type CalculatorInfo, type SourceRef } from "../lib/calculatorSources";
 import { taxRulesVerifiedLabel, TAX_YEAR } from "../lib/taxRuleNotes";
 
-function reviewedLabel(): string {
-  const [y, m, d] = SOURCES_REVIEWED_ON.split("-").map(Number);
+function reviewedLabel(date: string = SOURCES_REVIEWED_ON): string {
+  const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
@@ -33,7 +33,7 @@ export default function CalculatorSources({ path, tone = "light", info: given, f
         {info.taxDriven
           ? <>Tax figures come from IRS and state government publications ({TAX_YEAR} rules, checked {taxRulesVerifiedLabel()}). </>
           : null}
-        Written and maintained by Relocation By Numbers. Sources and limits reviewed {reviewedLabel()}. Found a mistake? Tell us in the feedback box below.{" "}
+        Written and maintained by Relocation By Numbers. Sources and limits reviewed {reviewedLabel(info.reviewedOn)}. Found a mistake? Tell us in the feedback box below.{" "}
         <Link href="/methodology" className={linkClass}>Full methodology</Link>
       </p>
 

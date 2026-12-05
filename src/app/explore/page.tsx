@@ -145,6 +145,12 @@ export const sections: HubSection[] = [
           "Monthly payment, cash to close, DTI, rent vs buy break-even, and amortization schedule.",
       },
       {
+        href: "/fixer-upper-calculator",
+        title: "Fixer-Upper Calculator",
+        description:
+          "What a house that needs work really costs, your break-even price and the most you should offer.",
+      },
+      {
         href: "/rent-vs-buy-calculator",
         title: "Rent vs. Buy Calculator",
         description:

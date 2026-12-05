@@ -10,7 +10,7 @@ export const CALCULATOR_PATHS = [
   "/", "/fire-calculator", "/lean-fire-calculator", "/barista-fire-calculator", "/coast-fire-calculator", "/chubby-fire-calculator",
   "/fat-fire-calculator", "/fire-number-calculator", "/savings-rate-for-fire", "/how-much-do-i-need-to-retire", "/international-relocation",
   "/europe-relocation-calculator", "/asia-relocation-calculator", "/south-america-relocation-calculator", "/caribbean-relocation-calculator",
-  "/mortgage-calculator", "/rent-vs-buy-calculator", "/housing-affordability-calculator", "/paycheck-calculator", "/income-tax-calculator",
+  "/mortgage-calculator", "/rent-vs-buy-calculator", "/fixer-upper-calculator", "/housing-affordability-calculator", "/paycheck-calculator", "/income-tax-calculator",
   "/compare-cities", "/one-income-relocation-calculator", "/retirement-calculator", "/retirement-withdrawal-calculator", "/401k-calculator",
   "/hsa-calculator", "/roth-conversion-calculator", "/rmd-calculator", "/complete-retirement-plan", "/investment-calculator",
 ] as const;

@@ -40,6 +40,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/paycheck-calculator",
     "/income-tax-calculator",
     "/rent-vs-buy-calculator",
+    "/fixer-upper-calculator",
     "/housing-affordability-calculator",
     "/compare-cities",
     "/retirement-state-tax",
