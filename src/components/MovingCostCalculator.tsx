@@ -7,6 +7,7 @@ import ChangeNote from "./ChangeNote";
 import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import AddToPlan from "./AddToPlan";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
@@ -342,6 +343,16 @@ export default function MovingCostCalculator() {
                   Use these costs in the relocation calculator →
                 </Link>
               </div>
+
+              <AddToPlan entry={() => ({
+                key: "move", headline: answer, cashNeeded: shown.cashNeeded, fromCity: fromCity || undefined, toCity: toCity || undefined,
+                figures: [
+                  { label: "Route", value: route },
+                  { label: "Method", value: info(shown.method).label },
+                  { label: "True cost", value: money(shown.trueCost) },
+                  { label: "Cash needed", value: money(shown.cashNeeded) },
+                ],
+              })} />
 
               <AssumptionsCard
                 replaceHint="Truck, container and mover prices are planning estimates. Get two or three quotes and enter them above."

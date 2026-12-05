@@ -3,7 +3,8 @@ import { loadCalculator } from "./regionalHarness";
 
 // The regional calculators take the current side's tax for a U.S. city from the main engine, so New York City includes state and
 // city income tax (previously every regional calculator used federal and payroll tax only).
-describe("regional calculators: current-side tax for a U.S. origin city", () => {
+// These load whole regional calculators, which can take longer than the 5 second default when the full suite is running.
+describe("regional calculators: current-side tax for a U.S. origin city", { timeout: 30_000 }, () => {
   for (const region of ["Europe", "Asia", "Caribbean", "SouthAmerica"]) {
     it(`${region}: New York City take-home is below the federal-only figure and Austin's is above it`, async () => {
       const calc = await loadCalculator(region);

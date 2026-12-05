@@ -7,6 +7,7 @@ import ChangeNote from "./ChangeNote";
 import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import AddToPlan from "./AddToPlan";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
@@ -351,6 +352,17 @@ export default function JobOfferCalculator() {
                   </>
                 )}
               </div>
+
+              <AddToPlan entry={() => ({
+                key: "job", headline: answer, cashIn: result.oneTimes.total, monthlyChange: result.spendableDifference / 12,
+                fromCity: input.current.cityId, toCity: input.offer.cityId, salary: input.current.salary,
+                figures: [
+                  { label: "Offer", value: `${name(input.current)} to ${name(input.offer)}` },
+                  { label: "More to spend each month", value: signed(result.spendableDifference / 12) },
+                  { label: "Total yearly benefit", value: signed(result.yearlyDifference) },
+                  { label: "Break-even offer salary", value: money(result.breakEvenSalary) },
+                ],
+              })} />
 
               <NotInTotals current={input.current} offer={input.offer} />
 

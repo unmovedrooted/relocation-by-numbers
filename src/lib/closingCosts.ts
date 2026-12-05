@@ -203,7 +203,60 @@ export type ClosingInputs = {
   insuranceYear: number;
   commissionPct: number;
   otherFees: number;
+
+  // Everything below is optional and counts as nothing when left out.
+  loanProgram?: LoanProgram;
+  /** First use of a VA home loan benefit; left out means yes. */
+  vaFirstUse?: boolean;
+  /** Exempt from the VA funding fee, for example with VA disability compensation. */
+  vaExempt?: boolean;
+  /** The program's upfront fee is added to the loan rather than paid at closing; left out means added. */
+  financeUpfrontFee?: boolean;
+  /** Discount points, percent of the loan. */
+  pointsPct?: number;
+  /** Interest rate and closing date (YYYY-MM-DD) price the interest due from closing to the end of that month. */
+  ratePct?: number;
+  closingDate?: string;
+  hoaFees?: number;
+  /** Property tax and similar adjustments between buyer and seller: positive when you owe it, negative when you are owed. */
+  proration?: number;
+  /** Deposit already paid toward the purchase. */
+  earnestMoney?: number;
+  /** For a buyer, a credit from the seller; for a seller, the credit given to the buyer. */
+  sellerCredit?: number;
+  lenderCredit?: number;
 };
+
+export type LoanProgram = "conventional" | "fha" | "va" | "usda";
+
+/**
+ * Upfront program fees, percent of the base loan. FHA: HUD Mortgagee Letter 2023-05, Appendix 1.0. VA: va.gov funding fee chart for
+ * purchases, effective April 7, 2023. USDA: 1%, from USDA's January 2026 program overview; confirm it for fiscal 2027.
+ */
+export const FHA_UPFRONT_PCT = 1.75;
+export const USDA_UPFRONT_PCT = 1;
+
+export function upfrontFeePct(i: Pick<ClosingInputs, "loanProgram" | "vaFirstUse" | "vaExempt" | "price" | "loan">): number {
+  if (i.loanProgram === "fha") return FHA_UPFRONT_PCT;
+  if (i.loanProgram === "usda") return USDA_UPFRONT_PCT;
+  if (i.loanProgram !== "va" || i.vaExempt) return 0;
+  const price = nn(i.price);
+  const downPct = price > 0 ? Math.max(0, (price - nn(i.loan)) / price) * 100 : 0;
+  if (downPct >= 10 - 1e-9) return 1.25;
+  if (downPct >= 5 - 1e-9) return 1.5;
+  return i.vaFirstUse === false ? 3.3 : 2.15;
+}
+
+const PROGRAM_FEE_NAME: Record<LoanProgram, string> = { conventional: "", fha: "FHA upfront mortgage insurance", va: "VA funding fee", usda: "USDA upfront guarantee fee" };
+
+/** Days of interest paid at closing: from the closing date through the end of that month. null without a real date. */
+export function prepaidInterestDays(closingDate: string | undefined): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(closingDate ?? "");
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return month >= 1 && month <= 12 && day >= 1 && day <= last ? last - day + 1 : null;
+}
 
 export type CostLine = Readonly<{ label: string; amount: number; kind: "tax" | "fee" | "prepaid" }>;
 
@@ -216,8 +269,19 @@ export type ClosingResult = Readonly<{
   /** Closing costs: taxes plus fees (prepaids are shown separately). */
   total: number;
   pctOfPrice: number;
-  /** Buyer: down payment plus closing costs and prepaids. Seller: price minus costs and the loan payoff. */
+  /** Buyer: all the money the purchase takes (down payment, costs, prepaids and adjustments, less credits). Seller: what is left. */
   cash: number;
+  /** Buyer: what is still to be brought to closing after the earnest money already paid. Seller: same as cash. */
+  cashToClose: number;
+  /** The loan including any program fee added to it. */
+  loanTotal: number;
+  financedFee: number;
+  /** null when a loan has no rate or closing date yet, so the interest is unknown rather than zero. */
+  prepaidInterest: number | null;
+  proration: number;
+  earnestMoney: number;
+  sellerCredit: number;
+  lenderCredit: number;
   downPayment: number;
   /** True when this place's transfer taxes are filled in from an official source. */
   filled: boolean;
@@ -242,8 +306,13 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const lines: CostLine[] = [];
   const add = (label: string, amount: number, kind: CostLine["kind"]) => { if (amount > 0.004) lines.push({ label, amount, kind }); };
 
+  // A program fee added to the loan is part of the amount recorded, so mortgage taxes are figured on the total.
+  const feePct = buying && loan > 0 ? upfrontFeePct(i) : 0;
+  const programFee = (loan * feePct) / 100;
+  const financedFee = i.financeUpfrontFee === false ? 0 : programFee;
+  const loanTotal = loan + financedFee;
   // A seller's loan is being paid off, not recorded, so it triggers no new mortgage tax.
-  for (const t of transferTaxes({ place: i.place, propertyType: i.propertyType, price, loan: buying ? loan : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
+  for (const t of transferTaxes({ place: i.place, propertyType: i.propertyType, price, loan: buying ? loanTotal : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
     if (t.negotiable) add(`${t.label}, your share ${Math.round(share * 100)}%`, t.amount * share, "tax");
     else if (t.payer === i.role) add(t.label, t.amount, "tax");
   }
@@ -253,7 +322,10 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
     if (loan > 0) {
       add("Loan origination", (loan * nn(i.originationPct)) / 100, "fee");
       add("Underwriting, appraisal and credit fees", nn(i.lenderFees), "fee");
+      add("Discount points", (loan * nn(i.pointsPct ?? 0)) / 100, "fee");
+      if (financedFee === 0 && programFee > 0) add(`${PROGRAM_FEE_NAME[i.loanProgram!]} (${feePct}%)`, programFee, "fee");
     }
+    add("HOA, condo or co-op fees", nn(i.hoaFees ?? 0), "fee");
     add("Title insurance and settlement", (price * nn(i.titlePct)) / 100, "fee");
     add("Recording fees", nn(i.recording), "fee");
     add("Attorney", nn(i.attorney), "fee");
@@ -262,11 +334,14 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
     const rate = propertyTaxPct(i.place);
     if (rate !== null) add(`Property tax collected up front (${nn(i.taxMonths)} months)`, ((price * rate) / 100 / 12) * nn(i.taxMonths), "prepaid");
     add("First year of homeowners insurance", nn(i.insuranceYear), "prepaid");
+    const days = prepaidInterestDays(i.closingDate);
+    if (loan > 0 && days !== null && nn(i.ratePct ?? 0) > 0) add(`Interest to the end of the month (${days} ${days === 1 ? "day" : "days"})`, ((loanTotal * nn(i.ratePct!)) / 100 / 365) * days, "prepaid");
   } else {
     add("Real estate commission", (price * nn(i.commissionPct)) / 100, "fee");
     add("Title and settlement", (price * nn(i.titlePct)) / 100, "fee");
     add("Recording and payoff fees", nn(i.recording), "fee");
     add("Attorney", nn(i.attorney), "fee");
+    add("HOA, condo or co-op fees", nn(i.hoaFees ?? 0), "fee");
     add("Other fees", nn(i.otherFees), "fee");
   }
 
@@ -276,9 +351,16 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const prepaids = sum("prepaid");
   const total = taxes + fees;
   const downPayment = buying ? Math.max(0, price - loan) : 0;
+  const proration = Number.isFinite(i.proration) ? i.proration! : 0;
+  const sellerCredit = nn(i.sellerCredit ?? 0);
+  const lenderCredit = buying ? nn(i.lenderCredit ?? 0) : 0;
+  const earnestMoney = buying ? nn(i.earnestMoney ?? 0) : 0;
+  const days = prepaidInterestDays(i.closingDate);
+  const prepaidInterest = !buying || loan === 0 ? 0 : days !== null && nn(i.ratePct ?? 0) > 0 ? ((loanTotal * nn(i.ratePct!)) / 100 / 365) * days : null;
+  const cash = buying ? downPayment + total + prepaids + proration - sellerCredit - lenderCredit : price - total - loan - sellerCredit - proration;
   return {
     lines, taxes, fees, prepaids, total, downPayment, filled,
     pctOfPrice: price > 0 ? total / price : 0,
-    cash: buying ? downPayment + total + prepaids : price - total - loan,
+    cash, cashToClose: buying ? cash - earnestMoney : cash, loanTotal, financedFee, prepaidInterest, proration, earnestMoney, sellerCredit, lenderCredit,
   };
 }

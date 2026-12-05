@@ -137,6 +137,11 @@ export default function PrivacyPage() {
             follow a link that carries your inputs, your browser requests that address from our web host, which may record it in its
             server logs. Your browser history also keeps it.
           </p>
+
+          <p>
+            If you add results to My Relocation Plan or save a scenario, they are stored in this browser&apos;s own storage until you remove
+            them or clear your browser data.
+          </p>
         </div>
       </section>
 

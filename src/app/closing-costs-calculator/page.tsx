@@ -23,6 +23,7 @@ export const metadata: Metadata = {
 
 const FAQ_ITEMS = [
   { q: "How much are closing costs when buying a home?", a: "It depends mostly on the location and the loan. Lender fees, title insurance and recording fees apply almost everywhere, and some places add transfer or mortgage taxes that can be larger than all the fees together. Property tax and insurance collected in advance come on top." },
+  { q: "What is cash to close?", a: "The money you still have to bring on closing day: your down payment, closing costs and prepaid items, plus or minus tax adjustments, less the earnest money you already paid and any seller or lender credits." },
   { q: "What does a seller pay at closing?", a: "Usually the real estate commission, any transfer tax the seller owes by law or custom, title and settlement fees, and sometimes an attorney. The mortgage payoff is not a closing cost, but it comes out of the sale price before you receive the rest." },
   { q: "Who pays the New York mansion tax?", a: "The buyer. New York State charges 1% on homes bought for $1 million or more, and New York City purchases of $2 million or more carry a further supplemental tax at graduated rates." },
   { q: "Why are transfer taxes blank for some states?", a: "A rate is filled in only after it has been checked against an official source. For other states, enter the rate your title company or closing agent quotes. Counties and cities can add their own." },
@@ -78,7 +79,8 @@ export default function Page() {
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The closing cost formulas</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Closing costs</strong> = transfer and recording taxes + fees</p>
-              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash to buy</strong> = down payment + closing costs + property tax and insurance paid in advance</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash to close</strong> = down payment + closing costs + prepaids + adjustments − earnest money − seller and lender credits</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Interest at closing</strong> = loan × rate ÷ 365 × days from closing to the end of the month</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash from a sale</strong> = sale price − closing costs − mortgage payoff</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Share of price</strong> = closing costs ÷ price</p>
             </blockquote>

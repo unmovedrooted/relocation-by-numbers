@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXTRA_PLACES, FEE_DEFAULTS, FILLED_PLACES, closingCosts, propertyTaxPct, transferTaxes, washingtonReet, type ClosingInputs, type TaxContext } from "./closingCosts";
+import { EXTRA_PLACES, FEE_DEFAULTS, FILLED_PLACES, closingCosts, prepaidInterestDays, propertyTaxPct, transferTaxes, upfrontFeePct, washingtonReet, type ClosingInputs, type TaxContext } from "./closingCosts";
 import { STATES } from "./states";
 
 const ctx = (place: string, price: number, loan = 0, extra: Partial<TaxContext> = {}): TaxContext => ({ place, price, loan, closingYear: 2026, singleFamily: true, ...extra });
@@ -102,5 +102,61 @@ describe("closingCosts", () => {
       expect(propertyTaxPct(place), place).not.toBeNull();
     }
     for (const place of FILLED_PLACES) expect([...STATES.map((s) => s.code), ...EXTRA_PLACES.map((p) => p.value)], place).toContain(place);
+  });
+});
+
+describe("cash to close: loan programs, timing and credits, by hand", () => {
+  // Texas, $400,000, $380,000 loan (5% down), no transfer tax; base fees: 1% origination 3,800 + 1,000 + 0.5% title 2,000 + 200 + 400 = 7,400.
+  const tx: ClosingInputs = { ...base, place: "tx", price: 400_000, loan: 380_000, negotiableSharePct: 0 };
+
+  it("prices FHA, VA and USDA upfront fees from the base loan", () => {
+    expect(upfrontFeePct({ ...tx, loanProgram: "fha" })).toBe(1.75);
+    expect(upfrontFeePct({ ...tx, loanProgram: "usda" })).toBe(1);
+    expect(upfrontFeePct({ ...tx, loanProgram: "va" })).toBe(1.5); // exactly 5% down
+    expect(upfrontFeePct({ ...tx, loanProgram: "va", loan: 390_000 })).toBe(2.15);
+    expect(upfrontFeePct({ ...tx, loanProgram: "va", loan: 390_000, vaFirstUse: false })).toBe(3.3);
+    expect(upfrontFeePct({ ...tx, loanProgram: "va", loan: 360_000 })).toBe(1.25);
+    expect(upfrontFeePct({ ...tx, loanProgram: "va", vaExempt: true })).toBe(0);
+    expect(upfrontFeePct({ ...tx, loanProgram: "conventional" })).toBe(0);
+  });
+
+  it("adds a financed fee to the loan, or charges it at closing", () => {
+    const financed = closingCosts({ ...tx, loanProgram: "fha" });
+    expect(financed.financedFee).toBeCloseTo(6_650, 6);
+    expect(financed.loanTotal).toBeCloseTo(386_650, 6);
+    expect(financed.total).toBeCloseTo(7_400, 6);
+    expect(financed.downPayment).toBe(20_000);
+    const paid = closingCosts({ ...tx, loanProgram: "fha", financeUpfrontFee: false });
+    expect(paid.total).toBeCloseTo(7_400 + 6_650, 6);
+    expect(paid.loanTotal).toBe(380_000);
+  });
+
+  it("taxes the loan including a financed fee", () => {
+    const r = closingCosts({ ...tx, place: "fl", loanProgram: "fha" });
+    expect(r.lines.find((l) => l.label.startsWith("Intangible"))!.amount).toBeCloseTo(773.3, 6);
+  });
+
+  it("charges interest from closing to the end of the month, and calls it unknown without a date and rate", () => {
+    expect(prepaidInterestDays("2027-02-10")).toBe(19);
+    expect(prepaidInterestDays("2028-02-29")).toBe(1);
+    expect(prepaidInterestDays("2027-02-30")).toBeNull();
+    expect(prepaidInterestDays("")).toBeNull();
+    const r = closingCosts({ ...tx, ratePct: 7.3, closingDate: "2027-03-22" });
+    expect(r.prepaidInterest).toBeCloseTo(380_000 * 0.073 / 365 * 10, 6); // 10 days at $76
+    expect(r.prepaids).toBeCloseTo(760, 6);
+    expect(closingCosts(tx).prepaidInterest).toBeNull();
+    expect(closingCosts({ ...tx, loan: 0 }).prepaidInterest).toBe(0);
+  });
+
+  it("subtracts credits and the earnest money, and adds points, fees and adjustments", () => {
+    const r = closingCosts({ ...tx, pointsPct: 1, hoaFees: 250, proration: 900, sellerCredit: 5_000, lenderCredit: 1_000, earnestMoney: 10_000 });
+    expect(r.total).toBeCloseTo(7_400 + 3_800 + 250, 6);
+    expect(r.cash).toBeCloseTo(20_000 + 11_450 + 900 - 6_000, 6);
+    expect(r.cashToClose).toBeCloseTo(r.cash - 10_000, 6);
+  });
+
+  it("takes a seller's concession and adjustment out of the proceeds", () => {
+    const r = closingCosts({ ...tx, role: "seller", loan: 200_000, sellerCredit: 4_000, proration: 600 });
+    expect(r.cash).toBeCloseTo(400_000 - r.total - 200_000 - 4_600, 6);
   });
 });

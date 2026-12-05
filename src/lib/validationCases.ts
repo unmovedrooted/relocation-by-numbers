@@ -138,6 +138,26 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
     actual: () => rentalAnalysis({ ...FIXER, strategy: "rent" }, { ...RENTAL_DEFAULTS, rentMonthly: 3_500 })!.cashLeftIn,
   },
   {
+    id: "close-fha", calculator: "closing-costs", title: "FHA upfront insurance added to the loan", inputs: "$380,000 base loan", expected: 386_650,
+    working: "$380,000 + 1.75% ($6,650).", source: { label: "HUD Mortgagee Letter 2023-05", url: "https://www.hud.gov/sites/dfiles/OCHCO/documents/2023-05hsgml.pdf" },
+    actual: () => closingCosts({ ...cashPurchase, loan: 380_000, loanProgram: "fha" }).loanTotal,
+  },
+  {
+    id: "close-va", calculator: "closing-costs", title: "VA funding fee, first use with under 5% down", inputs: "$400,000 home, $390,000 loan", expected: 8_385,
+    working: "2.15% of $390,000.", source: { label: "VA funding fee chart", url: "https://www.va.gov/housing-assistance/home-loans/funding-fee-and-closing-costs/" },
+    actual: () => closingCosts({ ...cashPurchase, loan: 390_000, loanProgram: "va" }).financedFee,
+  },
+  {
+    id: "close-interest", calculator: "closing-costs", title: "Interest from closing to the end of the month", inputs: "$380,000 loan at 7.3%, closing March 22", expected: 760,
+    working: "$380,000 x 7.3% / 365 = $76 a day, for 10 days.",
+    actual: () => closingCosts({ ...cashPurchase, loan: 380_000, ratePct: 7.3, closingDate: "2027-03-22" }).prepaidInterest,
+  },
+  {
+    id: "close-credits", calculator: "closing-costs", title: "Credits and earnest money reduce what you bring", inputs: "$400,000 cash purchase; $10,000 earnest money paid and a $5,000 seller credit", expected: 387_650,
+    working: "$400,000 + $2,650 costs - $5,000 credit - $10,000 paid.",
+    actual: () => closingCosts({ ...cashPurchase, earnestMoney: 10_000, sellerCredit: 5_000 }).cashToClose,
+  },
+  {
     id: "close-under-mansion", calculator: "closing-costs", title: "Just under the New York mansion tax", inputs: "$999,999 home", expected: 0,
     working: "The tax starts at $1 million.", source: NY_RETT, actual: tax("ny", 999_999, 0, "mansion"),
   },

@@ -6,6 +6,7 @@ import ChangeNote from "./ChangeNote";
 import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import AddToPlan from "./AddToPlan";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { STATES } from "../lib/states";
@@ -127,7 +128,8 @@ export default function FixerUpperCalculator() {
   const [term, setTerm] = useState(String(D.termYears));
   const [financeRenovation, setFinanceRenovation] = useState(D.financeRenovation);
   // Exit
-  const [strategy, setStrategy] = useState<Strategy>(D.strategy);
+  // Starts on living in the home; shared links always carry their own choice.
+  const [strategy, setStrategy] = useState<Strategy>("keep");
   const [arv, setArv] = useState(String(D.arv));
   const [broker, setBroker] = useState(String(D.brokerPct));
   const [location, setLocation] = useState("");
@@ -716,6 +718,16 @@ export default function FixerUpperCalculator() {
                   </table>
                 </div>
               </div>
+
+              <AddToPlan entry={() => ({
+                key: "fixer", headline: answer.text, cashNeeded: cash.plan.total, toCity: undefined,
+                figures: [
+                  { label: "Your plan", value: living ? "Live in it" : renting ? "Rent it out" : "Sell it" },
+                  { label: "All-in cost", value: money(result.allInCost) },
+                  { label: "Cash to have, with reserve", value: money(cash.plan.total) },
+                  rental ? { label: "Cash flow a month", value: money(rental.monthlyCashFlow) } : { label: profitLabel, value: money(result.profit) },
+                ],
+              })} />
 
               <AssumptionsCard
                 replaceHint="Replace sample values with contractor bids, a lender's quote and recent comparable sales."

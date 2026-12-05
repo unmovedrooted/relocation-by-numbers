@@ -7,9 +7,11 @@ import ChangeNote from "./ChangeNote";
 import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
+import AddToPlan from "./AddToPlan";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { buildMortgageLink } from "../lib/mortgageLink";
+import { BLANK_DEAL, CashToClose, DealCard, type DealFields } from "./ClosingExtras";
 import { STATES } from "../lib/states";
 import { HOMEOWNER_QUESTIONS, LOCAL_RATES, NO_TAX_NOTES, startingBuyerShare } from "../lib/transferTaxRules";
 import {
@@ -85,6 +87,8 @@ function taxStatusFor(place: string, custom: string): TaxStatus {
   return place in LOCAL_RATES ? "local" : "verified";
 }
 
+const DEAL_TEXT: [string, "points" | "rate" | "date" | "hoa" | "proration" | "earnest" | "sellerCredit" | "lenderCredit"][] = [["pts", "points"], ["irate", "rate"], ["cdate", "date"], ["hoa", "hoa"], ["pro", "proration"], ["earnest", "earnest"], ["scred", "sellerCredit"], ["lcred", "lenderCredit"]];
+
 const DEFAULTS = { role: "buyer" as Role, place: "", price: "400000", loanBuyer: "320000", loanSeller: "200000" };
 
 export default function ClosingCostsCalculator() {
@@ -100,6 +104,8 @@ export default function ClosingCostsCalculator() {
   const [local, setLocal] = useState("");
   const [homeowner, setHomeowner] = useState(true);
   const [propertyType, setPropertyType] = useState<PropertyType>("house");
+  const [deal, setDeal] = useState<DealFields>(BLANK_DEAL);
+  const setDealField = <K extends keyof DealFields>(key: K, value: DealFields[K]) => setDeal((d) => ({ ...d, [key]: value }));
   // Blank means the visitor has not told us the rate; typing 0 says there is none.
   const [custom, setCustom] = useState("");
   const [share, setShare] = useState("");
@@ -137,6 +143,13 @@ export default function ClosingCostsCalculator() {
     const sf = qs.get("sf"); if (sf === "0" || sf === "1") setSingleFamily(sf === "1");
     const home = qs.get("home"); if (home === "0" || home === "1") setHomeowner(home === "1");
     const type = qs.get("type"); if (type === "house" || type === "condo" || type === "coop") setPropertyType(type);
+    const patch: Partial<DealFields> = {};
+    for (const [key, field] of DEAL_TEXT) { const v = qs.get(key); if (v !== null) patch[field] = v; }
+    const prog = qs.get("prog"); if (prog === "fha" || prog === "va" || prog === "usda") patch.program = prog;
+    if (qs.get("vafirst") === "0") patch.vaFirst = false;
+    if (qs.get("vaex") === "1") patch.vaExempt = true;
+    if (qs.get("finfee") === "0") patch.financeFee = false;
+    if (Object.keys(patch).length) setDeal((d) => ({ ...d, ...patch }));
   // Hydration runs once, on arrival.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -150,11 +163,16 @@ export default function ClosingCostsCalculator() {
     qs.set("sf", singleFamily ? "1" : "0");
     if (!homeowner) qs.set("home", "0");
     if (propertyType !== "house") qs.set("type", propertyType);
+    for (const [key, field] of DEAL_TEXT) if (deal[field] !== "") qs.set(key, deal[field]);
+    if (deal.program !== "conventional") qs.set("prog", deal.program);
+    if (!deal.vaFirst) qs.set("vafirst", "0");
+    if (deal.vaExempt) qs.set("vaex", "1");
+    if (!deal.financeFee) qs.set("finfee", "0");
     for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
     setQS(qs);
   // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, place, singleFamily, homeowner, propertyType, fieldKey]);
+  }, [role, place, singleFamily, homeowner, propertyType, deal, fieldKey]);
 
   const buying = role === "buyer";
   const isNy = place === "ny" || place === "nyc";
@@ -182,6 +200,14 @@ export default function ClosingCostsCalculator() {
       recording: num(recording), attorney: mine && attorney !== "" ? num(attorney) : attorneyDefault,
       inspection: num(inspection), taxMonths: num(taxMonths), insuranceYear: num(insurance), commissionPct: num(commission),
       otherFees: mine ? num(otherFees) : 0,
+      // The loan, timing and credit details belong to the visitor's own side.
+      ...(mine
+        ? {
+            loanProgram: deal.program, vaFirstUse: deal.vaFirst, vaExempt: deal.vaExempt, financeUpfrontFee: deal.financeFee, pointsPct: num(deal.points),
+            ratePct: num(deal.rate), closingDate: deal.date, hoaFees: num(deal.hoa), proration: num(deal.proration), earnestMoney: num(deal.earnest),
+            sellerCredit: num(deal.sellerCredit), lenderCredit: num(deal.lenderCredit),
+          }
+        : {}),
     };
   };
   const input = build(role);
@@ -199,7 +225,7 @@ export default function ClosingCostsCalculator() {
   const negotiable = transferTaxes({ place, price: input.price, loan: input.loan, closingYear: input.closingYear, singleFamily, localPct, homeowner }).some((t) => t.negotiable);
   const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)${missingTax ? ", not counting transfer taxes," : ""}`;
   const answer = buying
-    ? `Buying a ${money(input.price)} home in ${name} takes about ${money(result.cash)} in cash: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance.`
+    ? `Buying a ${money(input.price)} home in ${name}, you would bring about ${money(result.cashToClose)} to closing: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance${result.sellerCredit + result.lenderCredit + result.earnestMoney > 0 ? ", less credits and money already paid" : ""}.`
     : result.cash >= 0
       ? `Selling a ${money(input.price)} home in ${name}, you keep about ${money(result.cash)} after ${costShare} and paying off ${money(num(payoff))}.`
       : `Selling a ${money(input.price)} home in ${name} would not cover everything: with ${costShare} and a ${money(num(payoff))} payoff, you would bring about ${money(-result.cash)} to closing.`;
@@ -218,7 +244,8 @@ export default function ClosingCostsCalculator() {
     { Metric: "Transfer taxes", Value: TAX_STATUS[taxStatus].label },
     ...result.lines.map((l) => ({ Metric: l.label, Value: money(l.amount) })),
     { Metric: "Closing costs", Value: money(result.total) }, { Metric: "Share of price", Value: `${(result.pctOfPrice * 100).toFixed(2)}%` },
-    { Metric: buying ? "Cash needed" : "Cash you keep", Value: money(result.cash) },
+    ...(buying ? [{ Metric: "Seller credit", Value: money(result.sellerCredit) }, { Metric: "Lender credit", Value: money(result.lenderCredit) }, { Metric: "Earnest money already paid", Value: money(result.earnestMoney) }, { Metric: "Still to bring to closing", Value: money(result.cashToClose) }] : []),
+    { Metric: buying ? "All cash the purchase takes" : "Cash you keep", Value: money(result.cash) },
   ];
   const handleExportCsv = () => downloadCsv("closing-costs", exportRows);
   const handleExportPdf = () => downloadPdfReport({ filename: "closing-costs", title: "Closing Costs Estimate", subtitle: answer, rows: exportRows as PdfRow[], footerNote: "Planning estimate, not a closing disclosure. relocationbynumbers.com" });
@@ -254,7 +281,7 @@ export default function ClosingCostsCalculator() {
 
   return (
     <div className="text-slate-900 dark:text-slate-100">
-      <MobileResultBar targetId="closing-results" summary={ready ? `Closing costs ${money(result.total)}${missingTax ? " + taxes" : ""}` : null} />
+      <MobileResultBar targetId="closing-results" summary={ready ? buying ? `Cash to close ${money(result.cashToClose)}${missingTax ? " + taxes" : ""}` : `Closing costs ${money(result.total)}${missingTax ? " + taxes" : ""}` : null} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* INPUTS */}
         <div className="space-y-3">
@@ -337,6 +364,8 @@ export default function ClosingCostsCalculator() {
               {field("Other fees ($)", otherFees, setOtherFees)}
             </div>
           </div>
+
+          <DealCard buying={buying} deal={deal} set={setDealField} field={field} labelCls={labelHeadCls} inputCls={inputCls} price={num(price)} loan={num(loan)} />
         </div>
 
         {/* RESULTS */}
@@ -351,6 +380,8 @@ export default function ClosingCostsCalculator() {
                 {missingTax && <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">Incomplete: transfer taxes for {name} are not included. Enter your rate, or type 0 if you know there is none.</p>}
               </div>
 
+              {buying && <CashToClose result={result} hasLoan={num(loan) > 0} />}
+
               <div className={cardCls}>
                 <div className={cardHead}>Itemized {buying ? "buyer" : "seller"} costs</div>
                 <p className={`mb-3 inline-block rounded-full px-3 py-1 text-xs font-semibold ${TAX_STATUS[taxStatus].cls}`}>Transfer taxes: {TAX_STATUS[taxStatus].label}</p>
@@ -359,9 +390,10 @@ export default function ClosingCostsCalculator() {
                   {group("fee", "Fees")}
                   <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Closing costs ({(result.pctOfPrice * 100).toFixed(2)}% of price){missingTax ? ", without transfer taxes" : ""}</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.total)}</span></div>
                   {group("prepaid", "Paid in advance")}
-                  {buying && <div className="flex justify-between gap-3"><span>Down payment</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(result.downPayment)}</span></div>}
                   {!buying && <div className="flex justify-between gap-3"><span>Mortgage payoff</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(num(payoff))}</span></div>}
-                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">{buying ? "Cash you need" : "Cash you keep"}</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.cash)}</span></div>
+                  {!buying && result.sellerCredit > 0 && <div className="flex justify-between gap-3"><span>Credit to the buyer</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(result.sellerCredit)}</span></div>}
+                  {!buying && result.proration !== 0 && <div className="flex justify-between gap-3"><span>Tax and fee adjustment</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(result.proration)}</span></div>}
+                  {!buying && <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Cash you keep</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.cash)}</span></div>}
                 </div>
                 {filled && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">The {buying ? "seller" : "buyer"} on this deal would pay roughly {money(otherSide.total)} in closing costs, using the starting estimates{buying ? "" : " and a 20% down payment"}.</p>}
               </div>
@@ -373,6 +405,18 @@ export default function ClosingCostsCalculator() {
                   <Link href={buying ? fixerHref : "/rent-vs-buy-calculator"} className="inline-flex items-center rounded-xl border border-violet-300 px-4 py-2.5 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 dark:border-violet-800 dark:text-violet-200 dark:hover:bg-violet-950">{buying ? "Buying a fixer-upper?" : "Rent or buy next?"} →</Link>
                 </div>
               </div>
+
+              {buying && (
+                <AddToPlan entry={() => ({
+                  key: "closing", headline: answer, cashNeeded: result.cash,
+                  figures: [
+                    { label: "Location", value: name },
+                    { label: "Price", value: money(input.price) },
+                    { label: "Closing costs", value: `${money(result.total)}${missingTax ? ", without transfer taxes" : ""}` },
+                    { label: "All cash the purchase takes", value: money(result.cash) },
+                  ],
+                })} />
+              )}
 
               <AssumptionsCard
                 replaceHint="Your lender's Loan Estimate and your title company's quote will firm these up."
