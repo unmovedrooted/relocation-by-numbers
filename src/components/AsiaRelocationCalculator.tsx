@@ -299,6 +299,8 @@ export default function AsiaRelocationCalculator() {
   const hasMounted = useRef(false);
   const lastDefaultedCityCode = useRef<string | null>(null);
   const [qsHydrated, setQsHydrated] = useState(false);
+  // The city whose estimates the form was last filled with; null when its figures came from a link or from country-wide figures.
+  const [estimatesCityCode, setEstimatesCityCode] = useState<string | null>(null);
   // Puts a link's own figures back after the destination's estimates have loaded over them.
   const restoreLinkFigures = useRef<(() => void) | null>(null);
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
@@ -381,6 +383,7 @@ export default function AsiaRelocationCalculator() {
 
   const fromCityLabel = getInternationalCityByCode(fromCityCode)?.name ?? "Current city";
   const toCityLabel   = getInternationalCityByCode(toCityCode)?.name ?? "Target city";
+  const estimatesCityName = estimatesCityCode ? getInternationalCityByCode(estimatesCityCode)?.name : undefined;
 
   const selectedCityDefaults = useMemo(() => getCityDefaultsUsd(toCityCode), [toCityCode]);
   const currentCityDefaults  = useMemo(() => getCityDefaultsUsd(fromCityCode), [fromCityCode]);
@@ -404,6 +407,7 @@ export default function AsiaRelocationCalculator() {
     // Remembered for a city without estimates too, so going back to the previous city loads its estimates again.
     lastDefaultedCityCode.current = toCityCode;
     if (!selectedCityDefaults) return;
+    setEstimatesCityCode(toCityCode);
 
     const d = selectedCityDefaults;
 
@@ -462,6 +466,7 @@ export default function AsiaRelocationCalculator() {
     restoreLinkFigures.current = () => {
       readShared(qs, [["rent", setDestinationRent], ["deposit", setDepositRequired], ["firstRent", setFirstMonthRent], ["lastRent", setLastMonthRent], ...fields]);
       if (vUtilIncl === "yes" || vUtilIncl === "no") setUtilitiesIncluded(vUtilIncl);
+      if (qs.has("rent")) setEstimatesCityCode(null);
     };
     setQsHydrated(true);
   }, []);
@@ -704,6 +709,7 @@ export default function AsiaRelocationCalculator() {
     const countryDefaults = getCountryByCode(toCountry);
     setSalary(""); setRetirementIncome("");
     setConditionalAnswers({});
+    setEstimatesCityCode(cityDefaults ? toCityCode : null);
     if (cityDefaults) {
       const d = cityDefaults;
       setDestinationRent(String(d.monthlyDefaults.rent));
@@ -822,6 +828,13 @@ export default function AsiaRelocationCalculator() {
                   {toCities.map(city => <option key={city.code} value={city.code}>{city.name}</option>)}
                 </select>
               </label>
+              {!selectedCityDefaults && getInternationalCityByCode(toCityCode) && (
+                <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 ring-1 ring-amber-200 sm:col-span-2 dark:bg-amber-950/30 dark:text-amber-200 dark:ring-amber-800">
+                  {estimatesCityName
+                    ? `There are no estimates for ${toCityLabel}. Housing, living and moving figures you haven't changed are still the estimates for ${estimatesCityName}, so replace them with your own.`
+                    : `There are no estimates for ${toCityLabel}. The housing, living and moving figures in the form aren't specific to it, so check them and replace them with your own.`}
+                </p>
+              )}
               <label className="text-sm">
                 <div className={labelHeadCls}>Currency display <InfoTip align="right" text="Choose how amounts appear. View in USD, your current country's currency, or your destination currency." /></div>
                 <select className={selectCls} value={currencyDisplay} onChange={(e) => setCurrencyDisplay(e.target.value as CurrencyDisplay)}>
@@ -949,7 +962,7 @@ export default function AsiaRelocationCalculator() {
             <div className="rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800">
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Living costs and moving expenses</div>
               <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                Using estimates for {toCityLabel} unless you changed them: everyday costs of about {displayAmount(results.livingCosts, 0)} a month, and about{" "}
+                {selectedCityDefaults ? `Using estimates for ${toCityLabel} unless you changed them: everyday` : "The form currently has everyday"} costs of about {displayAmount(results.livingCosts, 0)} a month, and about{" "}
                 {displayAmount(results.upfrontCashNeeded, 0)} of upfront cash (deposits, visa, flights, setup and a cash buffer).
               </p>
               <button type="button" onClick={() => setShowDetails(true)} className="mt-2 text-xs font-semibold text-emerald-700 underline underline-offset-4 hover:no-underline dark:text-emerald-300">
@@ -990,7 +1003,7 @@ export default function AsiaRelocationCalculator() {
                 </select>
               </label>
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">Inputs start with city averages and stay editable so you can model your actual lifestyle.</div>
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">{selectedCityDefaults ? "Inputs start with city averages and stay editable" : "Inputs stay editable"} so you can model your actual lifestyle.</div>
           </div>
 
           {/* One-Time Moving Costs */}

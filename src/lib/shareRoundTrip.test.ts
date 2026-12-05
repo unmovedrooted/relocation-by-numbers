@@ -241,6 +241,52 @@ describe("a link's own relocation figures", () => {
   });
 });
 
+describe("the Asia note about a city without estimates", () => {
+  type Runtime = InstanceType<typeof react.Runtime>;
+  const note = (runtime: Runtime) => find(runtime.tree, (e) => String(e.props.children).startsWith("There are no estimates"))?.props.children as string | undefined;
+  const choose = (runtime: Runtime, from: string, to: string) => {
+    const select = find(runtime.tree, (e) => e.type === "select" && e.props.value === from)!;
+    (select.props.onChange as (e: unknown) => void)({ target: { value: to } });
+    runtime.settle();
+  };
+  const asia = async (query: string) => (await open("AsiaRelocationCalculator", query)).runtime;
+
+  it("names the city the figures came from, and goes away with a city that has estimates", { timeout: 30_000 }, async () => {
+    const runtime = await asia("toCountry=TH&toCityCode=TH-BKK");
+    expect(note(runtime)).toBeUndefined();
+    choose(runtime, "TH-BKK", "TH-CNX");
+    expect(note(runtime)).toContain("no estimates for Chiang Mai");
+    expect(note(runtime)).toContain("still the estimates for Bangkok");
+    choose(runtime, "TH-CNX", "TH-BKK");
+    expect(note(runtime)).toBeUndefined();
+  });
+
+  it("still names it after a change to a country where no city has estimates", { timeout: 30_000 }, async () => {
+    const runtime = await asia("toCountry=TH&toCityCode=TH-BKK");
+    choose(runtime, "TH", "AU");
+    expect(note(runtime)).toContain("no estimates for Adelaide");
+    expect(note(runtime)).toContain("still the estimates for Bangkok");
+  });
+
+  it.each([
+    ["a link opens on such a city", "toCountry=TH&toCityCode=TH-CNX", undefined],
+    ["a link's own figures were in the form", "toCountry=TH&toCityCode=TH-BKK&rent=4321", "TH-BKK"],
+  ])("credits no city when %s", { timeout: 30_000 }, async (_case, query, from) => {
+    const runtime = await asia(query);
+    if (from) choose(runtime, from, "TH-CNX");
+    expect(note(runtime)).toContain("aren't specific to it");
+  });
+
+  it("credits no city after Reset fills in country-wide figures", { timeout: 30_000 }, async () => {
+    const runtime = await asia("toCountry=TH&toCityCode=TH-BKK");
+    choose(runtime, "TH-BKK", "TH-CNX");
+    const reset = find(runtime.tree, (e) => e.type === "button" && e.props.title === "Clear all fields")!;
+    (reset.props.onClick as () => void)();
+    runtime.settle();
+    expect(note(runtime)).toContain("aren't specific to it");
+  });
+});
+
 describe("the household relocation calculator's shared link", () => {
   const share = async (query: string, edit?: (runtime: InstanceType<typeof react.Runtime>) => void) => {
     let copied = "";
