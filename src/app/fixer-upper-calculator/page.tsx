@@ -9,7 +9,7 @@ const PAGE_PATH = "/fixer-upper-calculator";
 const CANONICAL = `${SITE_URL}${PAGE_PATH}`;
 const TITLE = "Fixer Upper Calculator, Renovation Cost Calculator and Max Offer";
 const DESCRIPTION =
-  "Free fixer upper calculator and renovation cost calculator for a home anywhere in the U.S. See the all-in cost, your profit or equity, the break-even price and the most you should offer.";
+  "Free fixer upper calculator and renovation cost calculator for a home anywhere in the U.S. See the all-in cost, your profit or the value you add, the break-even price and the most you should offer.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -51,7 +51,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Can I use this if I plan to live in the house?",
-    a: "Yes. Choose Live in it. The calculator leaves out selling costs, shows the equity you would hold when the work is done, counts rent you pay elsewhere in the meantime and compares the total with buying a comparable move-in-ready home.",
+    a: "Yes. Choose Live in it. The calculator leaves out selling costs, shows how the finished value compares with the total cost and the equity you would hold when the work is done, counts rent you pay elsewhere in the meantime and compares the total with buying a comparable move-in-ready home.",
   },
   {
     q: "Can I use it for a rental?",
@@ -150,9 +150,12 @@ export default function Page() {
                 <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
                   <p className="font-semibold text-slate-900 dark:text-white">The fixer-upper formulas</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">All-in cost</strong> = purchase price + closing costs + auction premium + renovation × (1 + contingency) + holding costs + financing costs</p>
+                  <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Holding costs</strong> = months × (property tax + insurance + utilities + any rent you pay elsewhere while the work runs)</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Profit</strong> = after-repair value − selling costs − all-in cost</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Maximum offer</strong> = (after-repair value − selling costs) ÷ (1 + target profit) − closing costs − renovation with contingency − holding costs − financing costs</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even price</strong> = the maximum offer with a target profit of 0</p>
+                  <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Value less total cost</strong> (if you keep it) = after-repair value − all-in cost</p>
+                  <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Your equity</strong> = after-repair value − loan still owed</p>
                   <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
                     When closing costs, a premium or loan costs scale with the price, they are moved into the divisor, so the answer stays exact. If you
                     live in the home or rent it out there are no selling costs.

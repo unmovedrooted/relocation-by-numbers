@@ -8,7 +8,7 @@ import { RENTAL_DEFAULTS, compareWithReady, rentalAnalysis, stressTests } from "
  * Worked test cases shown on the /accuracy page and run by the test suite. Each expected figure is worked out by hand (or taken from
  * an agency's own example) and written here as a number; `actual` runs the same code the calculator runs.
  */
-export const VALIDATED_ON = "2026-12-04";
+export const VALIDATED_ON = "2026-12-05";
 
 export type ValidationCase = Readonly<{
   id: string;
@@ -99,6 +99,12 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
     inputs: "Same project; loan of 80% of price and renovation, 2 points, 10% interest only", expected: 126_624,
     working: "Loan $295,200. Points $5,904 and interest $29,520 raise all-in cost to $421,824. Less the loan: $126,624.",
     actual: () => analyze({ ...FIXER, financing: "loan" }).cashNeeded,
+  },
+  {
+    id: "fix-equity", calculator: "fixer-upper", title: "Equity is not the same as value gained",
+    inputs: "Same project lived in, with a loan of 80% of price and renovation, 2 points, 10% interest only", expected: 154_800,
+    working: "$450,000 value - $295,200 loan owed. Less the $126,624 of your own cash, the value gained is $28,176.",
+    actual: () => analyze({ ...FIXER, financing: "loan", strategy: "keep" }).equity,
   },
   {
     id: "fix-loss", calculator: "fixer-upper", title: "A loss is shown as a loss", inputs: "Same project selling for $350,000", expected: -53_900,
@@ -205,6 +211,7 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
 
 /** Mistakes found and fixed, newest first. */
 export const CORRECTIONS: readonly { date: string; calculator: string; text: string }[] = [
+  { date: "2026-12-05", calculator: "Fixer-Upper", text: "In Live in it and Rent it out, the finished value less the total project cost was labelled equity. With a loan or cash in the project those are different figures. It is now labelled value less total cost, and equity (finished value less the loan still owed) is shown separately." },
   { date: "2026-12-04", calculator: "Closing Costs", text: "Buyer estimates for New York outside New York City left out the mortgage recording tax, understating costs by about 1% of the loan or more. It is now included, with a field for your county's rate." },
   { date: "2026-12-04", calculator: "Closing Costs", text: "New York co-op purchases were charged mortgage recording tax. Co-ops can now be selected and are not charged it." },
   { date: "2026-12-04", calculator: "Fixer-Upper", text: "A yearly return was shown for a holding period of zero months. It is no longer shown." },

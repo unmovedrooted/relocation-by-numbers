@@ -50,16 +50,20 @@ export type FixerInputs = {
 };
 
 export const RENOVATION_ITEMS = [
-  { key: "structural", label: "Structural" },
-  { key: "plumbing", label: "Plumbing" },
-  { key: "electrical", label: "Electrical" },
-  { key: "hvac", label: "HVAC" },
-  { key: "insulation", label: "Insulation and drywall" },
   { key: "kitchen", label: "Kitchen" },
   { key: "bathrooms", label: "Bathrooms" },
+  { key: "electrical", label: "Electrical" },
+  { key: "plumbing", label: "Plumbing" },
+  { key: "hvac", label: "Heating and cooling" },
+  { key: "roof", label: "Roof" },
+  { key: "windows", label: "Windows and doors" },
   { key: "flooring", label: "Flooring" },
+  { key: "insulation", label: "Insulation and drywall" },
+  { key: "painting", label: "Painting and finishes" },
   { key: "basement", label: "Basement" },
-  { key: "exterior", label: "Exterior" },
+  { key: "structural", label: "Structural and foundation" },
+  { key: "garage", label: "Garage and outbuildings" },
+  { key: "exterior", label: "Exterior and landscaping" },
   { key: "design", label: "Design and permits" },
 ] as const;
 
@@ -198,6 +202,8 @@ export type FixerResult = Readonly<{
   renovation: number;
   contingency: number;
   holding: number;
+  /** The part of the holding costs that is rent paid elsewhere while the work runs. */
+  temporaryHousing: number;
   loanAmount: number;
   points: number;
   interest: number;
@@ -208,8 +214,10 @@ export type FixerResult = Readonly<{
   /** Loan balance still owed at the end of the holding period. */
   loanPayoff: number;
   sale: SaleSide;
-  /** Sell: net sale proceeds minus all-in cost. Keep: equity at completion, the finished value minus all-in cost. */
+  /** Sell: net sale proceeds minus all-in cost. Keep or rent: the finished value minus all-in cost, which is not the same as equity. */
   profit: number;
+  /** The finished value less the loan still owed when the work is done: what you would own before any selling costs. */
+  equity: number;
   /** Profit as a share of all-in cost; null when there is no cost. */
   roi: number | null;
   /** Profit as a share of the cash put in; null when no cash is put in. */
@@ -248,6 +256,7 @@ export function analyze(i: FixerInputs, overrunPct = 0): FixerResult {
     renovation: line.renovation,
     contingency: planned - nn(i.renovationBudget),
     holding: line.holding,
+    temporaryHousing: nn(i.months) * nn(i.tempHousingMonthly ?? 0),
     loanAmount,
     points,
     interest,
@@ -257,6 +266,7 @@ export function analyze(i: FixerInputs, overrunPct = 0): FixerResult {
     loanPayoff: loanAmount - principalRepaid,
     sale,
     profit,
+    equity: arv - (loanAmount - principalRepaid),
     roi,
     cashReturn: cashNeeded > 0 ? profit / cashNeeded : null,
     annualizedRoi,
@@ -310,11 +320,11 @@ export function verdict(i: FixerInputs, r: FixerResult): Verdict {
   }
   if (r.profit < 0) {
     const fix = r.breakEvenPrice === null ? "No purchase price closes the gap; the other costs already exceed the finished value." : `To break even, buy at about ${atMost(r.breakEvenPrice)} or less.`;
-    return { tone: "risk", text: `At this price you'd put in about ${thousands(r.profit)} more than the finished home is worth. ${fix}` };
+    return { tone: "risk", text: `At this price the project would cost about ${thousands(r.profit)} more than the finished home is worth. ${fix}` };
   }
   if (!meets) {
     const fix = r.maxOffer === null ? `No purchase price reaches your ${target}% cushion.` : `For a ${target}% cushion, buy at about ${atMost(r.maxOffer)} or less.`;
-    return { tone: "caution", text: `At this price the finished home would be worth about ${thousands(r.profit)} more than you put in. ${fix}` };
+    return { tone: "caution", text: `At this price the finished home would be worth about ${thousands(r.profit)} more than the project costs. ${fix}` };
   }
-  return { tone: "good", text: `At this price the finished home would be worth about ${thousands(r.profit)} more than you put in, meeting your ${target}% cushion. You could pay up to about ${atMost(r.maxOffer ?? 0)} and still reach it.` };
+  return { tone: "good", text: `At this price the finished home would be worth about ${thousands(r.profit)} more than the project costs, meeting your ${target}% cushion. You could pay up to about ${atMost(r.maxOffer ?? 0)} and still reach it.` };
 }

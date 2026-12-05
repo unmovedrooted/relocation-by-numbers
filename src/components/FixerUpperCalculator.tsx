@@ -271,7 +271,9 @@ export default function FixerUpperCalculator() {
 
   const inputsReady = input.purchasePrice > 0 && input.arv > 0 && !needsSize && !needsRent;
   const selling = strategy === "sell";
-  const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : "Equity at completion";
+  // Value above cost is not equity: equity is the finished value less any loan still owed.
+  const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : result.profit >= 0 ? "Value above total cost" : "Cost above value";
+  const profitFigure = selling ? "Profit or loss" : "Value less total cost";
   const placeName = nameOfLocation(location);
   const locationName = placeName ?? "your location";
   const typicalTax = typicalPropertyTaxMonthly(location, input.purchasePrice);
@@ -313,7 +315,7 @@ export default function FixerUpperCalculator() {
       transfer: { label: "transfer tax", value: transfer },
       target: { label: "target profit", value: target },
     },
-    [{ label: selling ? "profit" : "equity", value: inputsReady ? result.profit : null, format: (n) => money(n) }],
+    [{ label: selling ? "profit" : "value less total cost", value: inputsReady ? result.profit : null, format: (n) => money(n) }],
   );
 
   const exportRows: CsvRow[] = [
@@ -322,7 +324,7 @@ export default function FixerUpperCalculator() {
     { Metric: "Auction or buyer's premium", Value: money(result.premium) },
     ...(bySize && sizeEstimate ? [{ Metric: "Living area (square feet)", Value: sqft }, { Metric: "Contractor price per square foot", Value: money(num(perSqft), 2) }, { Metric: "Work outside the per-square-foot price", Value: money(sizeEstimate.extras) }] : []),
     { Metric: "Renovation with contingency", Value: money(result.renovation) },
-    ...outcomes.map((o) => ({ Metric: `${o.label}: renovation and ${selling ? "profit" : "equity"}`, Value: `${money(o.renovation)}, ${money(o.profit)}` })),
+    ...outcomes.map((o) => ({ Metric: `${o.label}: renovation and ${profitFigure.toLowerCase()}`, Value: `${money(o.renovation)}, ${money(o.profit)}` })),
     { Metric: `Holding costs (${input.months} months)`, Value: money(result.holding) },
     { Metric: "Financing costs (points and interest)", Value: money(result.financingCosts) },
     { Metric: "All-in cost", Value: money(result.allInCost) },
@@ -338,7 +340,9 @@ export default function FixerUpperCalculator() {
           { Metric: "Annualized return", Value: pct(result.annualizedRoi) },
         ]
       : [
-          { Metric: "Equity at completion", Value: money(result.profit) },
+          { Metric: "Finished value less total project cost", Value: money(result.profit) },
+          { Metric: "Loan still owed when the work is done", Value: money(result.loanPayoff) },
+          { Metric: "Your equity (finished value less loan owed)", Value: money(result.equity) },
           { Metric: "All-in cost as a share of after-repair value", Value: pct(result.allInToArv) },
         ]),
     { Metric: "Cash to have, on plan (with reserve)", Value: money(cash.plan.total) },
@@ -472,6 +476,11 @@ export default function FixerUpperCalculator() {
                 ))}
               </div>
             )}
+            {(itemized || bySize) && renovationBudget > 0 && (
+              <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                {money(renovationBudget)} of work plus {money(result.contingency)} contingency: <strong>{money(result.renovation)} renovation budget</strong>.
+              </p>
+            )}
           </div>
 
           <div className={cardCls}>
@@ -545,7 +554,7 @@ export default function FixerUpperCalculator() {
                 </>
               )}
             </div>
-            {!selling && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Keeping the home: no selling costs are counted, and equity is the finished value less what you put in.</p>}
+            {!selling && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Keeping the home: no selling costs are counted. Your equity is the finished value less any loan still owed.</p>}
             {living && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {field("Rent elsewhere while work runs ($/month)", temp, setTemp, { placeholder: "0", tip: "What you pay to live somewhere else until the home is ready." })}
@@ -616,7 +625,7 @@ export default function FixerUpperCalculator() {
                   <tbody className="text-slate-700 dark:text-slate-300">
                     {([
                       ["Renovation", (o) => money(o.renovation), () => ""],
-                      [selling ? "Profit or loss" : "Equity", (o) => money(o.profit), (o) => (o.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")],
+                      [selling ? "Profit or loss" : "Value less cost", (o) => money(o.profit), (o) => (o.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")],
                       ["Max offer", (o) => money(o.maxOffer), () => ""],
                     ] as [string, (o: (typeof outcomes)[number]) => string, (o: (typeof outcomes)[number]) => string][]).map(([label, value, tone]) => (
                       <tr key={label} className="border-t border-slate-100 dark:border-slate-800">
@@ -642,7 +651,8 @@ export default function FixerUpperCalculator() {
                   <Row label="Buyer closing costs" value={money(result.closing)} />
                   {result.premium > 0 && <Row label="Auction or buyer's premium" value={money(result.premium)} />}
                   <Row label={`Renovation (includes ${money(result.contingency)} contingency)`} value={money(result.renovation)} />
-                  <Row label={`Holding costs, ${input.months} months`} value={money(result.holding)} />
+                  <Row label={`Property tax, insurance and utilities, ${input.months} months`} value={money(result.holding - result.temporaryHousing)} />
+                  {result.temporaryHousing > 0 && <Row label={`Rent elsewhere while work runs, ${input.months} months`} value={money(result.temporaryHousing)} />}
                   {financing === "loan" && <Row label="Loan points" value={money(result.points)} />}
                   {financing === "loan" && <Row label="Interest during the hold" value={money(result.interest)} />}
                   <Row label="All-in cost" value={money(result.allInCost)} strong />
@@ -669,9 +679,11 @@ export default function FixerUpperCalculator() {
                   ) : (
                     <>
                       <Row label="All-in cost" value={money(result.allInCost)} />
-                      <Row label="Equity at completion (value minus all-in cost)" value={money(result.profit)} strong />
+                      <Row label="Value less total cost" value={money(result.profit)} strong />
                       <Row label="All-in cost as a share of value" value={pct(result.allInToArv)} />
                       {financing === "loan" && <Row label="Loan still owed when the work is done" value={money(result.loanPayoff)} />}
+                      <Row label="Your equity when the work is done" value={money(result.equity)} strong />
+                      <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">Equity is the finished value less any loan still owed, and includes the cash you put in. Only the value less total cost is gained by doing the project. Selling later would cost fees that are not taken off here.</p>
                     </>
                   )}
                 </div>
@@ -690,12 +702,12 @@ export default function FixerUpperCalculator() {
                 </p>
               </div>
 
-              <StressCard rows={stress} planProfit={result.profit} figure={selling ? "Profit or loss" : "Equity"} />
+              <StressCard rows={stress} planProfit={result.profit} figure={profitFigure} />
 
               <div className={cardCls}>
                 <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">What if the price or the renovation changes?</div>
                 <div className="mb-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                  {selling ? "Profit or loss" : "Equity at completion"} by purchase price. Columns add a renovation overrun on top of your budget and contingency, paid in cash.
+                  {profitFigure} by purchase price. Columns add a renovation overrun on top of your budget and contingency, paid in cash.
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full table-fixed text-xs">

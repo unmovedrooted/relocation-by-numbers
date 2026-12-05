@@ -142,13 +142,13 @@ function levelPayment(principal: number, ratePct: number, termYears: number): nu
 const dollars = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 
 /** The headline for a rental: cash flow first, then whether the finished home is worth what went into it. */
-export function rentalVerdict(rental: RentalResult, equity: number): { tone: "good" | "caution" | "risk"; text: string } {
+export function rentalVerdict(rental: RentalResult, surplus: number): { tone: "good" | "caution" | "risk"; text: string } {
   const flow = rental.monthlyCashFlow;
   const first = flow >= 0
     ? `As a rental this would clear about ${dollars(flow)} a month after expenses and the new loan.`
     : `As a rental this would lose about ${dollars(flow)} a month after expenses and the new loan.${rental.breakEvenRent === null ? "" : ` It breaks even at a rent of about ${dollars(rental.breakEvenRent)}.`}`;
-  const second = equity >= 0 ? `The finished home would be worth about ${dollars(equity)} more than you put in.` : `You would put in about ${dollars(equity)} more than the finished home is worth.`;
-  return { tone: flow < 0 ? "risk" : equity < 0 ? "caution" : "good", text: `${first} ${second}` };
+  const second = surplus >= 0 ? `The finished home would be worth about ${dollars(surplus)} more than the project costs.` : `The project would cost about ${dollars(surplus)} more than the finished home is worth.`;
+  return { tone: flow < 0 ? "risk" : surplus < 0 ? "caution" : "good", text: `${first} ${second}` };
 }
 
 /** null until a rent is entered: an unknown rent is not zero rent. */
