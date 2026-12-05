@@ -11,9 +11,10 @@ const money = (n: number | null) => (n === null || !Number.isFinite(n) ? "n/a" :
 const signedMoney = (n: number) => (Math.abs(n) < 0.5 ? money(0) : `${n > 0 ? "+" : "-"}${money(Math.abs(n))}`);
 const tone = (n: number) => (n > 0.5 ? good : n < -0.5 ? bad : "text-slate-900 dark:text-slate-100");
 
-export type AdvancedFields = { payout: string; ktype: string; pretax: string; stock: string; pension: string; hsa: string; medical: string; commute: string; hours: string; pto: string; vtype: string; vyears: string; raise: string };
-export const ADVANCED_KEYS: (keyof AdvancedFields)[] = ["payout", "ktype", "pretax", "stock", "pension", "hsa", "medical", "commute", "hours", "pto", "vtype", "vyears", "raise"];
-export const BLANK_ADVANCED: AdvancedFields = { payout: "", ktype: "", pretax: "", stock: "", pension: "", hsa: "", medical: "", commute: "", hours: "", pto: "", vtype: "", vyears: "", raise: "" };
+export type AdvancedFields = { payout: string; ktype: string; pretax: string; stock: string; sy1: string; sy2: string; sy3: string; sy4: string; pension: string; hsa: string; medical: string; oop: string; commute: string; hours: string; pto: string; vtype: string; vyears: string; raise: string };
+export const ADVANCED_KEYS: (keyof AdvancedFields)[] = ["payout", "ktype", "pretax", "stock", "sy1", "sy2", "sy3", "sy4", "pension", "hsa", "medical", "oop", "commute", "hours", "pto", "vtype", "vyears", "raise"];
+export const BLANK_ADVANCED: AdvancedFields = { payout: "", ktype: "", pretax: "", stock: "", sy1: "", sy2: "", sy3: "", sy4: "", pension: "", hsa: "", medical: "", oop: "", commute: "", hours: "", pto: "", vtype: "", vyears: "", raise: "" };
+const SCHEDULE_KEYS = ["sy1", "sy2", "sy3", "sy4"] as const;
 
 const num = (v: string) => (v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : 0);
 
@@ -24,7 +25,8 @@ export function advancedJob(f: AdvancedFields): Partial<Job> {
     bonusPayoutPct: f.payout.trim() === "" ? undefined : num(f.payout),
     k401Type: f.ktype === "roth" ? "roth" : "traditional",
     premiumsPreTax: f.pretax !== "no",
-    stockAnnual: num(f.stock), pensionAnnual: num(f.pension), hsaEmployerAnnual: num(f.hsa), medicalAnnual: num(f.medical),
+    stockAnnual: num(f.stock), stockSchedule: SCHEDULE_KEYS.some((k) => f[k].trim() !== "") ? SCHEDULE_KEYS.map((k) => num(f[k])) : undefined,
+    outOfPocketMax: f.oop.trim() === "" ? undefined : num(f.oop), pensionAnnual: num(f.pension), hsaEmployerAnnual: num(f.hsa), medicalAnnual: num(f.medical),
     commuteMonthly: num(f.commute), commuteHoursWeek: num(f.hours), ptoDays: num(f.pto), vesting, raisePct: num(f.raise),
   };
 }
@@ -53,11 +55,19 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {field("Bonus you expect to get (% of stated)", fields.payout, set("payout"), { placeholder: "100" })}
         {field("Stock vesting in a typical year ($)", fields.stock, set("stock"), { placeholder: "0", tip: "At today's share price. It is taxed as pay and kept apart from spendable money, because its value can change." })}
+        <fieldset className="sm:col-span-2">
+          <legend className={labelCls}>If vesting is uneven, stock vesting in each year ($)</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {SCHEDULE_KEYS.map((k, n) => <div key={k}>{field(`Year ${n + 1}`, fields[k], set(k), { placeholder: "0" })}</div>)}
+          </div>
+          {SCHEDULE_KEYS.some((k) => fields[k] !== "") && <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">The yearly comparison uses the average of these four, and the first year uses year 1. From year 5 the typical-year figure above is used, so leave it blank if no new grants are promised.</p>}
+        </fieldset>
         {select("Your 401(k) contributions", "ktype", [["", "Traditional (before tax)"], ["roth", "Roth (after tax)"]])}
         {select("Health premiums come out", "pretax", [["", "Before tax"], ["no", "After tax"]])}
         {field("Other employer retirement money ($/year)", fields.pension, set("pension"), { placeholder: "0", tip: "A pension's yearly value if you know it, or a contribution made whether or not you contribute." })}
         {field("Employer HSA contribution ($/year)", fields.hsa, set("hsa"), { placeholder: "0" })}
         {field("Expected out-of-pocket medical ($/year)", fields.medical, set("medical"), { placeholder: "0", tip: "Deductibles and copays you expect under this plan." })}
+        {field("Plan's out-of-pocket maximum ($/year)", fields.oop, set("oop"), { placeholder: "For a bad-year test", tip: "From the benefits summary. Enter it for both jobs to compare a bad health year." })}
         {field("Commuting cost ($/month)", fields.commute, set("commute"), { placeholder: "0" })}
         {field("Commuting time (hours a week)", fields.hours, set("hours"), { placeholder: "0" })}
         {field("Paid days off a year", fields.pto, set("pto"), { placeholder: "0" })}

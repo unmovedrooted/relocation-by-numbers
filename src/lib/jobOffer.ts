@@ -38,6 +38,13 @@ export type Job = {
   premiumsPreTax?: boolean;
   /** Company stock that vests in a typical year, at today's price; taxed as pay. */
   stockAnnual?: number;
+  /**
+   * Stock vesting in each of the first four years, when it is uneven. Yearly comparisons then use the four-year average, the first
+   * year uses year one, and years after the fourth use `stockAnnual`.
+   */
+  stockSchedule?: readonly number[];
+  /** The health plan's out-of-pocket maximum a year, used to test a bad health year. */
+  outOfPocketMax?: number;
   /** Other money the employer puts into your retirement each year, such as a pension or non-matching contribution. */
   pensionAnnual?: number;
   /** Employer contribution to a health savings account each year. */
@@ -130,6 +137,23 @@ export type Side = Readonly<{
   totalCompensation: number;
 }>;
 
+export const SCHEDULE_YEARS = 4;
+
+/** Stock vesting in year `year`, counting from zero. */
+export function stockInYear(job: Job, year: number): number {
+  if (!job.stockSchedule || year >= SCHEDULE_YEARS) return nn(job.stockAnnual ?? 0);
+  return nn(job.stockSchedule[year] ?? 0);
+}
+
+/** The yearly stock figure used for a typical year. */
+export function typicalStock(job: Job): number {
+  if (!job.stockSchedule) return nn(job.stockAnnual ?? 0);
+  return Array.from({ length: SCHEDULE_YEARS }, (_, y) => stockInYear(job, y)).reduce((a, b) => a + b, 0) / SCHEDULE_YEARS;
+}
+
+/** The job as it is in one particular year, for stock that vests unevenly. */
+const inStockYear = (job: Job, year: number): Job => ({ ...job, stockSchedule: undefined, stockAnnual: stockInYear(job, year) });
+
 const expectedBonus = (job: Job) => (nn(job.bonus) * (job.bonusPayoutPct === undefined ? 100 : nn(job.bonusPayoutPct))) / 100;
 const premiumsYear = (job: Job) => nn(job.premiumMonthly) * 12;
 
@@ -160,7 +184,7 @@ export function side(job: Job, filing: FilingStatus, otherMonthly: number): Side
   const leftOver = takeHome - housing - other - medical - commute;
   const employerSavings = nn(job.pensionAnnual ?? 0) + nn(job.hsaEmployerAnnual ?? 0);
   const savings = contribution + match + employerSavings;
-  const stockGross = nn(job.stockAnnual ?? 0);
+  const stockGross = typicalStock(job);
   const stock = stockGross === 0 ? 0 : stockGross - (breakdown(job, filing, stockGross).totalTax - b.totalTax);
   return {
     salary: nn(job.salary), bonus: expectedBonus(job), match, contribution, premiums: premiumsYear(job), taxes: b.totalTax,
@@ -173,7 +197,7 @@ export function side(job: Job, filing: FilingStatus, otherMonthly: number): Side
 export function afterTax(job: Job, filing: FilingStatus, payment: number): number {
   const p = nn(payment);
   if (p === 0) return 0;
-  const stock = nn(job.stockAnnual ?? 0);
+  const stock = stockInYear(job, 0);
   const added = breakdown(job, filing, stock + p).totalTax - breakdown(job, filing, stock).totalTax;
   return p - added;
 }
@@ -229,7 +253,7 @@ export function projection(i: OfferInputs, horizons: readonly number[] = HORIZON
   const inYear = (job: Job, other: number, y: number) => {
     const factor = grow(job.raisePct, y);
     const rent = job.housingMonthly === null ? typicalRent(job.state, job.cityId) : nn(job.housingMonthly);
-    return side({ ...job, salary: nn(job.salary) * factor, bonus: nn(job.bonus) * factor, housingMonthly: rent * grow(i.housingRisePct, y) }, i.filing, other);
+    return side({ ...inStockYear(job, y), salary: nn(job.salary) * factor, bonus: nn(job.bonus) * factor, housingMonthly: rent * grow(i.housingRisePct, y) }, i.filing, other);
   };
   const longest = Math.max(0, ...horizons);
   const years = Array.from({ length: longest }, (_, y) => ({ current: inYear(i.current, i.otherMonthly, y), offer: inYear(i.offer, offerOther, y) }));
@@ -311,7 +335,7 @@ export function evaluateOffer(i: OfferInputs): OfferResult {
   const months = [...new Set([0, 6, 12, 18, 24].filter((m) => m < period))];
   return {
     current, offer, offerOtherMonthly: offerOther, yearlyDifference, oneTimes, movingCost,
-    firstYearDifference: yearlyDifference + oneTimes.total - movingCost - forfeited,
+    firstYearDifference: side(inStockYear(i.offer, 0), i.filing, offerOther).annualValue - side(inStockYear(i.current, 0), i.filing, i.otherMonthly).annualValue + partner + oneTimes.total - movingCost - forfeited,
     spendableDifference: offer.leftOver - current.leftOver + partner,
     savingsDifference: offer.savings - current.savings,
     stockDifference: offer.stock - current.stock,

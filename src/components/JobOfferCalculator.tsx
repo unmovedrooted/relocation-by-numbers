@@ -13,6 +13,9 @@ import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
 import StateCityFields, { placeLabel } from "./StateCityFields";
 import { ADVANCED_KEYS, AdvancedSection, BLANK_ADVANCED, Headline, NotInTotals, YearsAhead, advancedJob, type AdvancedFields } from "./JobOfferExtras";
+import { DEFAULT_STRESS_FIELDS, OfferShortlist, StressTest, signedMoney, stressSettings, type StressFields } from "./JobStress";
+import { stressTest } from "../lib/jobStress";
+import { SHORTLIST_LIMIT, SHORTLIST_STORAGE_KEY, parseShortlist, sameOffer, type KeptOffer } from "../lib/jobShortlist";
 import type { FilingStatus } from "../lib/tax";
 import { TAX_YEAR } from "../lib/taxYear2026";
 import { DEFAULT_OFFER as D, evaluateOffer, scaledOtherSpending, typicalRent, type Job, type OfferInputs } from "../lib/jobOffer";
@@ -64,6 +67,7 @@ const toJob = (f: JobFields, fallback: Job): Job => {
   };
 };
 const JOB_KEYS: (keyof JobFields)[] = ["city", "salary", "bonus", "contrib", "rate", "cap", "premium", "housing", ...ADVANCED_KEYS];
+const STRESS_QS: [string, keyof StressFields][] = [["sb", "bonus"], ["sh", "housing"], ["ss", "stock"], ["sm", "gap"]];
 
 export default function JobOfferCalculator() {
   const hasMounted = useRef(false);
@@ -84,6 +88,8 @@ export default function JobOfferCalculator() {
   const [forfeit, setForfeit] = useState("");
   const [housingRise, setHousingRise] = useState("");
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
+  const [stress, setStress] = useState<StressFields>(DEFAULT_STRESS_FIELDS);
+  const [kept, setKept] = useState<KeptOffer[]>([]);
 
   // ── QS HYDRATION ──
   useEffect(() => {
@@ -106,6 +112,13 @@ export default function JobOfferCalculator() {
     const t = qs.get("reloctax"); if (t === "taxable" || t === "taxFree" || t === "grossedUp") setRelocTax(t);
     const ct = qs.get("clawtype"); if (ct === "prorated" || ct === "full") setClawType(ct);
     const cr = qs.get("clawreloc"); if (cr === "0" || cr === "1") setClawReloc(cr === "1");
+    for (const [k, key] of STRESS_QS) set(k, (v) => setStress((s) => ({ ...s, [key]: v })));
+    try {
+      // Storage exists only in the browser, so it is read after the page is on screen.
+      setKept(parseShortlist(window.localStorage.getItem(SHORTLIST_STORAGE_KEY)));
+    } catch {
+      // Storage can be blocked; offers can still be compared until the page is closed.
+    }
   }, []);
 
   // ── QS SYNC ──
@@ -115,8 +128,9 @@ export default function JobOfferCalculator() {
     for (const [prefix, job] of [["c_", current], ["o_", offer]] as const) for (const k of JOB_KEYS) if (job[k] !== "") qs.set(`${prefix}${k}`, job[k]);
     const entries: [string, string][] = [["filing", filing], ["other", other], ["othernew", otherNew], ["signing", signing], ["reloc", reloc], ["reloctax", relocTax], ["moving", moving], ["claw", clawMonths], ["clawtype", clawType], ["clawreloc", clawReloc ? "1" : "0"], ["leave", leave], ["partner", partner], ["forfeit", forfeit], ["hrise", housingRise]];
     for (const [k, v] of entries) if (v !== "") qs.set(k, v);
+    for (const [k, key] of STRESS_QS) if (stress[key] !== DEFAULT_STRESS_FIELDS[key]) qs.set(k, stress[key]);
     setQS(qs);
-  }, [current, offer, filing, other, otherNew, signing, reloc, relocTax, moving, clawMonths, clawType, clawReloc, leave, partner, forfeit, housingRise]);
+  }, [current, offer, filing, other, otherNew, signing, reloc, relocTax, moving, clawMonths, clawType, clawReloc, leave, partner, forfeit, housingRise, stress]);
 
   const input: OfferInputs = {
     filing, current: toJob(current, D.current), offer: toJob(offer, D.offer), otherMonthly: num(other),
@@ -144,6 +158,39 @@ export default function JobOfferCalculator() {
     },
     [{ label: "the yearly difference", value: ready ? result.yearlyDifference : null, format: (n) => signed(n) }],
   );
+
+  // What belongs to the offer on screen, as opposed to the visitor and the job they hold now.
+  const onScreen = { job: offer as Record<string, string>, terms: { othernew: otherNew, signing, reloc, reloctax: relocTax, moving, claw: clawMonths, clawtype: clawType, clawreloc: clawReloc ? "1" : "0", partner } };
+  const keptInputs = (k: KeptOffer): OfferInputs => {
+    const t = k.terms;
+    return {
+      ...input, offer: toJob({ ...fieldsFor(D.offer), ...k.job } as JobFields, D.offer),
+      otherMonthlyOffer: (t.othernew ?? "").trim() === "" ? null : num(t.othernew), signingBonus: num(t.signing ?? ""), relocationPackage: num(t.reloc ?? ""),
+      relocationTax: t.reloctax === "taxFree" || t.reloctax === "grossedUp" ? t.reloctax : "taxable", movingCost: num(t.moving ?? ""),
+      clawbackMonths: num(t.claw ?? ""), clawbackType: t.clawtype === "full" ? "full" : "prorated", clawbackIncludesRelocation: t.clawreloc !== "0", partnerChangeAnnual: num(t.partner ?? ""),
+    };
+  };
+  const offerName = (j: Job) => `${name(j)}, ${money(j.salary)}`;
+  const alreadyKept = kept.some((k) => sameOffer(k, onScreen));
+  const shortlist = [
+    ...(alreadyKept ? [] : [{ id: null, name: offerName(input.offer), result }]),
+    ...kept.map((k) => { const i = keptInputs(k); const shown = sameOffer(k, onScreen); return { id: k.id, name: `${offerName(i.offer)}${shown ? " (on screen)" : ""}`, result: shown ? result : evaluateOffer(i) }; }),
+  ];
+  const saveKept = (next: KeptOffer[]) => {
+    setKept(next);
+    try { window.localStorage.setItem(SHORTLIST_STORAGE_KEY, JSON.stringify(next)); } catch { /* blocked storage: kept until the page is closed */ }
+  };
+  const newKept = (): KeptOffer => ({ id: `${Date.now().toString(36)}-${kept.length}`, ...onScreen });
+  const openKept = (id: string) => {
+    const k = kept.find((x) => x.id === id);
+    if (!k) return;
+    // The offer being replaced is kept first, so opening another never loses it.
+    if (!alreadyKept && kept.length < SHORTLIST_LIMIT) saveKept([...kept, newKept()]);
+    const t = k.terms;
+    setOffer({ ...fieldsFor(D.offer), ...k.job } as JobFields);
+    setOtherNew(t.othernew ?? ""); setSigning(t.signing ?? ""); setReloc(t.reloc ?? ""); setMoving(t.moving ?? ""); setClawMonths(t.claw ?? ""); setPartner(t.partner ?? "");
+    setRelocTax(t.reloctax === "taxFree" || t.reloctax === "grossedUp" ? t.reloctax : "taxable"); setClawType(t.clawtype === "full" ? "full" : "prorated"); setClawReloc(t.clawreloc !== "0");
+  };
 
   // A partner's lost or gained pay belongs to the move, so the table counts it on the offer side.
   const partnerChange = num(partner);
@@ -179,6 +226,7 @@ export default function JobOfferCalculator() {
     { Metric: "Difference in retirement and health savings, a year", Value: signed(result.savingsDifference) },
     ...result.horizons.map((h) => ({ Metric: `Ahead after ${h.years} years (total, to spend)`, Value: `${signed(h.total)}, ${signed(h.spendable)}` })),
     { Metric: `Repayment if you leave after ${input.leaveAfterMonths} months`, Value: money(result.clawback.repay) },
+    ...(ready ? stressTest(input, stressSettings(stress)).slice(1).map((r) => ({ Metric: `Stress test: ${r.label} (total a year, first year)`, Value: `${signedMoney(r.yearly)}, ${signedMoney(r.firstYear)}` })) : []),
   ];
   const handleExportCsv = () => downloadCsv("job-offer", exportRows);
   const handleExportPdf = () => downloadPdfReport({ filename: "job-offer", title: "Job Offer Relocation Comparison", subtitle: answer, rows: exportRows as PdfRow[], footerNote: "Planning estimate, not tax or financial advice. relocationbynumbers.com" });
@@ -284,7 +332,16 @@ export default function JobOfferCalculator() {
             <>
               <Headline result={result} offerSalary={input.offer.salary} />
               <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{answer}</p>
+              <StressTest input={input} result={result} fields={stress} set={(k, v) => setStress((s) => ({ ...s, [k]: v }))} />
               <YearsAhead horizons={result.horizons} offer={input.offer} />
+              <OfferShortlist
+                rows={shortlist}
+                alreadyKept={alreadyKept}
+                full={kept.length >= SHORTLIST_LIMIT}
+                onKeep={() => saveKept([...kept, newKept()])}
+                onRemove={(id) => saveKept(kept.filter((k) => k.id !== id))}
+                onOpen={openKept}
+              />
 
               <div className={cardCls}>
                 <div className={cardHead}>Side by side, each year</div>

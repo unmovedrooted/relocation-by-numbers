@@ -27,6 +27,8 @@ const FAQ_ITEMS = [
   { q: "Is a relocation package taxable?", a: "For most employees, yes: moving reimbursements are treated as pay. The main exceptions are Armed Forces members moving on a permanent change of station and, more recently, certain intelligence community employees. Some employers add extra pay to cover the tax, called a gross-up." },
   { q: "What is a signing bonus clawback?", a: "An agreement to pay back a signing bonus or relocation money if you leave before a set date. Some require all of it, others a share for the months left. You often repay the amount before tax, which is more than you actually received." },
   { q: "How much of a raise do I need to relocate?", a: "Enough that the new job is worth at least as much each year after taxes, premiums and living costs. The calculator solves for that salary, which can be higher or lower than your current pay depending on where you are going." },
+  { q: "Is the new job still worth it if things go worse?", a: "The stress test repeats the comparison with a smaller bonus, dearer housing and lower company stock, one at a time and together, plus a bad health year or months without pay if you enter them. You set the sizes. It shows which of those would put the offer behind your job now." },
+  { q: "Can I compare three or more offers?", a: "Yes. Keep the offer on screen, change the offer card to the next one, and each is compared with your job now. Up to four kept offers stay in your browser." },
   { q: "What does this calculator leave out?", a: "Changes in share price, investment growth, working in one state while living in another, part-year moves, and how the work and the place suit you. Stock, other employer retirement money, medical and commuting costs and a change in a partner's pay can be entered as optional details." },
 ];
 
@@ -34,7 +36,7 @@ const faqSchema = { "@context": "https://schema.org", "@type": "FAQPage", mainEn
 const webAppSchema = {
   "@context": "https://schema.org", "@type": "WebApplication", name: "Job Offer Relocation Calculator", url: CANONICAL, description: DESCRIPTION,
   applicationCategory: "FinanceApplication", operatingSystem: "Any", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  featureList: ["Two whole offers compared after taxes and cost of living", "Spendable money kept apart from retirement savings and stock", "One, three, five and ten year view", "Relocation package and signing bonus after tax", "Raise needed to break even", "Clawback repayment if you leave early", "PDF and CSV export, shareable links"],
+  featureList: ["Two whole offers compared after taxes and cost of living", "Spendable money kept apart from retirement savings and stock", "One, three, five and ten year view", "Relocation package and signing bonus after tax", "Raise needed to break even", "Clawback repayment if you leave early", "Stress test and side-by-side offers", "PDF and CSV export, shareable links"],
   author: { "@type": "Organization", name: "Relocation by Numbers", url: SITE_URL },
 };
 const breadcrumbSchema = {
@@ -75,6 +77,7 @@ export default function Page() {
             <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300 sm:text-base">
               <p>Each job is taxed where you would live, with the same tax engine as the site&apos;s paycheck calculator. Health premiums come out before tax, and your 401(k) contribution and the employer match count toward the value of the job.</p>
               <p>Choose a state and then a city, or elsewhere in the state. Housing starts from the Census median rent for that place, and your other spending is scaled by the two places&apos; price levels. Replace either with your own figures.</p>
+              <p>A stress test shows the same comparison with the offer&apos;s bonus, housing and stock turned against you, and you can keep several offers to see them side by side. Stock that vests unevenly can be entered year by year.</p>
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The job offer formulas</p>
@@ -82,6 +85,7 @@ export default function Page() {
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Yearly value</strong> = money to spend + your 401(k) contribution + employer retirement and HSA money + stock after tax</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">First year</strong> = yearly difference + signing bonus and relocation after tax − your moving cost</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even salaries</strong> = the offer salary at which the yearly values are equal, and the one at which the money to spend is equal</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Uneven stock</strong> = the four-year average in the yearly value, and each year&apos;s own amount in the first year and the years ahead</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Prorated clawback</strong> = amount covered × months remaining ÷ clawback period</p>
             </blockquote>
           </section>
