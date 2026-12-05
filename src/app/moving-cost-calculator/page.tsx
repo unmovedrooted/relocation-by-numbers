@@ -74,7 +74,7 @@ export default function Page() {
           <section aria-labelledby="how-heading" className="rounded-2xl bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.10)] ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
             <h2 id="how-heading" className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">How it works</h2>
             <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300 sm:text-base">
-              <p>For each method the calculator estimates the move itself from your distance and home size. It then adds the same personal costs to all three: lodging and meals on the road, fuel for cars you drive, car shipping, months of paying for two homes, fees you will not get back and unpaid days off.</p>
+              <p>Pick two listed cities and the driving distance is estimated for you from their Census coordinates; replace it with the figure from a map. For each method the calculator estimates the move itself from your distance and home size. It then adds the same personal costs to all three: lodging and meals on the road, fuel for cars you drive, car shipping, months of paying for two homes, fees you will not get back and unpaid days off.</p>
               <p>Refundable deposits are kept out of the true cost and added to the cash you need to have ready.</p>
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">

@@ -10,6 +10,7 @@ import SavedScenariosPanel from "./SavedScenariosPanel";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
+import { estimatedDrivingMiles } from "../lib/cityDistance";
 import StateCityFields, { placeLabel } from "./StateCityFields";
 import {
   DEFAULT_MOVING as D,
@@ -67,7 +68,8 @@ export default function MovingCostCalculator() {
 
   const [fromCity, setFromCity] = useState("");
   const [toCity, setToCity] = useState("");
-  const [miles, setMiles] = useState(String(D.miles));
+  // Blank means "use the estimate for the two cities", or the example distance when they are not both chosen.
+  const [miles, setMiles] = useState("");
   const [size, setSize] = useState<HomeSize>(D.size);
   const [packing, setPacking] = useState(D.packing);
   const [storage, setStorage] = useState(String(D.storageMonths));
@@ -138,8 +140,17 @@ export default function MovingCostCalculator() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromCity, toCity, size, packing, picked, fieldKey]);
 
+  const autoMiles = estimatedDrivingMiles(fromCity, toCity);
+  const needsMiles = miles.trim() === "" && fromCity !== "" && toCity !== "" && autoMiles === null;
+  const milesUsed = miles.trim() !== "" ? num(miles) : needsMiles ? 0 : autoMiles ?? D.miles;
+  // A distance typed for the old route should not silently carry over to a new one we can estimate.
+  const choosePlace = (end: "from" | "to") => (cityId: string) => {
+    (end === "from" ? setFromCity : setToCity)(cityId);
+    if (estimatedDrivingMiles(end === "from" ? cityId : fromCity, end === "to" ? cityId : toCity) !== null) setMiles("");
+  };
+
   const input: MovingInputs = {
-    miles: num(miles), size, packing, storageMonths: num(storage), carsShipped: num(carsShipped), carsDriven: num(carsDriven),
+    miles: milesUsed, size, packing, storageMonths: num(storage), carsShipped: num(carsShipped), carsDriven: num(carsDriven),
     travelDays: days.trim() === "" ? null : num(days), travelers: num(travelers), airfare: num(airfare), loadingHelp: num(help),
     overlapMonths: num(overlap), oldHousingMonthly: num(housing), leaseBreakFee: num(leaseBreak), otherFees: num(fees), deposits: num(deposits),
     salary: num(salary), unpaidDays: { diy: num(offDiy), container: num(offContainer), full: num(offFull) },
@@ -161,7 +172,7 @@ export default function MovingCostCalculator() {
 
   const { note: changeNote, dismiss: dismissChangeNote } = useChangeNote(
     {
-      miles: { label: "distance", value: miles }, size: { label: "home size", value: size }, pack: { label: "packing", value: packing ? "paid" : "yourself" },
+      miles: { label: "distance", value: String(milesUsed) }, size: { label: "home size", value: size }, pack: { label: "packing", value: packing ? "paid" : "yourself" },
       storage: { label: "storage months", value: storage }, ship: { label: "cars shipped", value: carsShipped }, drive: { label: "cars driven", value: carsDriven },
       days: { label: "travel days", value: days || "estimated" }, people: { label: "travelers", value: travelers }, overlap: { label: "overlap months", value: overlap },
       housing: { label: "old housing cost", value: housing }, deposits: { label: "deposits", value: deposits }, salary: { label: "salary", value: salary },
@@ -210,9 +221,13 @@ export default function MovingCostCalculator() {
           <div className={cardCls}>
             <div className={cardHead}>Your move</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <StateCityFields stateText="Moving from: state" cityText="Moving from: city" cityId={fromCity} onChange={setFromCity} optional labelCls={labelHeadCls} selectCls={inputCls} />
-              <StateCityFields stateText="Moving to: state" cityText="Moving to: city" cityId={toCity} onChange={setToCity} optional labelCls={labelHeadCls} selectCls={inputCls} />
-              {field("Driving distance (miles)", miles, setMiles, { tip: "Look up the driving distance in any map app. The cities above label your result and carry into the relocation calculator; they do not set the distance." })}
+              <StateCityFields stateText="Moving from: state" cityText="Moving from: city" cityId={fromCity} onChange={choosePlace("from")} optional labelCls={labelHeadCls} selectCls={inputCls} />
+              <StateCityFields stateText="Moving to: state" cityText="Moving to: city" cityId={toCity} onChange={choosePlace("to")} optional labelCls={labelHeadCls} selectCls={inputCls} />
+              <div>
+                {field("Driving distance (miles)", miles, setMiles, { placeholder: needsMiles ? "Enter the miles" : autoMiles !== null ? `${autoMiles} (estimated)` : `${D.miles} (example)`, tip: "Between two listed cities this is estimated from the straight-line distance plus 20%. Type the figure from a map app to replace it." })}
+                {needsMiles && <p className="mt-1 text-xs leading-5 text-amber-700 dark:text-amber-300">We can&apos;t estimate this route, so enter the driving distance.</p>}
+                {miles.trim() !== "" && autoMiles !== null && num(miles) !== autoMiles && <button type="button" onClick={() => setMiles("")} className="mt-1 text-xs font-medium text-slate-600 underline underline-offset-4 hover:no-underline dark:text-slate-300">Use the estimate ({autoMiles.toLocaleString("en-US")} miles)</button>}
+              </div>
               <label className="text-sm">
                 <div className={labelHeadCls}>Home size</div>
                 <select className={inputCls} value={size} onChange={(e) => setSize(e.target.value as HomeSize)}>
@@ -232,7 +247,7 @@ export default function MovingCostCalculator() {
             <div className={cardHead}>Getting there</div>
             <div className="grid gap-3 sm:grid-cols-2">
               {field("People traveling", travelers, setTravelers)}
-              {field("Days on the road", days, setDays, { placeholder: `${estimatedTravelDays(num(miles))} (estimated)`, tip: "Leave blank to estimate about one day per 500 miles. Moves under 200 miles need no travel days." })}
+              {field("Days on the road", days, setDays, { placeholder: `${estimatedTravelDays(milesUsed)} (estimated)`, tip: "Leave blank to estimate about one day per 500 miles. Moves under 200 miles need no travel days." })}
               {field("Cars you drive", carsDriven, setCarsDriven, { tip: "Fuel is counted for each car you drive to the new place, apart from a rental truck." })}
               {field("Cars you ship", carsShipped, setCarsShipped)}
               {field("Airfare or tickets ($)", airfare, setAirfare)}
@@ -334,7 +349,7 @@ export default function MovingCostCalculator() {
                   { label: "Truck, container and mover prices", value: "Site estimates by home size and distance", source: "planning", note: "No agency publishes these; quotes vary widely." },
                   { label: "Gasoline", value: `$${GAS_PRICE.toFixed(2)} a gallon`, source: "planning", note: "U.S. average, week of November 30, 2026 (EIA)." },
                   { label: "Lodging and meals", value: `${money(LODGING_PER_NIGHT)} a room, ${money(MEALS_PER_PERSON_DAY)} a person a day`, source: "planning", note: "Federal standard travel rates for fiscal 2027 (GSA)." },
-                  { label: "Driving distance", value: `${miles} miles`, source: sourceFor(miles, String(D.miles), "sample") },
+                  { label: "Driving distance", value: `${Math.round(input.miles).toLocaleString("en-US")} miles`, source: miles.trim() !== "" ? "yours" : autoMiles !== null ? "planning" : "sample", note: miles.trim() === "" && autoMiles !== null ? "Straight line between the two cities' Census coordinates, plus 20%. Check a map." : undefined },
                   { label: "Current housing cost", value: money(num(housing)), source: sourceFor(housing, String(D.oldHousingMonthly), "sample") },
                   { label: "Deposits at the new place", value: money(num(deposits)), source: sourceFor(deposits, String(D.deposits), "sample") },
                   { label: "Yearly pay", value: money(num(salary)), source: sourceFor(salary, String(D.salary), "sample") },
