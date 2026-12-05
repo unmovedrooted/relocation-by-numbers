@@ -411,7 +411,7 @@ export default function JobOfferCalculator() {
               </div>
 
               <AddToPlan entry={() => ({
-                key: "job", headline: answer, cashIn: result.oneTimes.total, monthlyChange: result.spendableDifference / 12,
+                key: "job", headline: answer, movingCost: result.movingCost, cashIn: result.oneTimes.total, monthlyChange: result.spendableDifference / 12,
                 fromCity: input.current.cityId, toCity: input.offer.cityId, salary: input.current.salary,
                 figures: [
                   { label: "Offer", value: `${name(input.current)} to ${name(input.offer)}` },

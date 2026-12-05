@@ -16,7 +16,8 @@ export type SavedScenario = {
   source?: string; // which calculator created it, e.g. "US", "Caribbean", "Asia", for display only
 };
 
-const STORAGE_KEY = "rbn:savedScenarios";
+export const SCENARIOS_STORAGE_KEY = "rbn:savedScenarios";
+const STORAGE_KEY = SCENARIOS_STORAGE_KEY;
 const MAX_SCENARIOS = 20;
 
 function readAll(): SavedScenario[] {

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import PlanReadiness from "./PlanReadiness";
 import { downloadPdfReport } from "../lib/pdfExport";
-import { PLAN_KEYS, PLAN_SECTIONS, PLAN_STORAGE_KEY, nextStepLink, parsePlan, planTotals, type Plan, type PlanKey } from "../lib/relocationPlan";
+import { PLAN_KEYS, PLAN_SECTIONS, PLAN_STORAGE_KEY, SAVED_DATA_KEYS, movingMismatch, nextStepLink, parsePlan, planTotals, type Plan, type PlanKey } from "../lib/relocationPlan";
 
 const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800";
 const button = "inline-flex items-center justify-center rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
@@ -18,6 +19,7 @@ const INVITES: Record<PlanKey, string> = {
 
 export default function RelocationPlanView() {
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [deleted, setDeleted] = useState<"idle" | "done" | "error">("idle");
   useEffect(() => {
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(PLAN_STORAGE_KEY); } catch { /* storage unavailable */ }
@@ -32,6 +34,17 @@ export default function RelocationPlanView() {
   };
   const remove = (key: PlanKey) => { const next = { ...plan }; delete next[key]; write(next); };
   const totals = planTotals(plan);
+  const mismatch = movingMismatch(plan);
+  const deleteAll = () => {
+    if (!window.confirm("Delete your plan, your kept job offers and your saved scenarios from this browser? This cannot be undone.")) return;
+    try {
+      for (const key of SAVED_DATA_KEYS) window.localStorage.removeItem(key);
+      setPlan({});
+      setDeleted("done");
+    } catch {
+      setDeleted("error");
+    }
+  };
   const saved = PLAN_KEYS.filter((k) => plan[k]);
   const hasCosts = totals.cashNeeded > 0;
   const exportPdf = () =>
@@ -69,6 +82,8 @@ export default function RelocationPlanView() {
             </ul>
           )}
           <div className="mt-3 space-y-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+            {mismatch && <p className="font-medium text-amber-700 dark:text-amber-300">The job offer assumed a moving cost of {money(mismatch.assumed)}, but your saved move comes to {money(mismatch.estimate)}. <Link href={mismatch.url} className="underline underline-offset-2">Rework the offer with {money(mismatch.estimate)}</Link>, then update the plan.</p>}
+            {totals.home && !plan.move && <p className="font-medium text-amber-700 dark:text-amber-300">The move itself is not in this plan yet.</p>}
             {totals.twoHomes && <p className="font-medium text-amber-700 dark:text-amber-300">You saved both a purchase and a fixer-upper. Only the purchase is counted; remove one to compare.</p>}
             {totals.monthlyChange !== null && totals.home && <p>The monthly figure comes from the job offer, which uses rent for housing. If you buy, check the mortgage payment against that rent.</p>}
             <p>Money from an employer may arrive after you need it, and may have to be repaid if you leave early. Each result is as of the day you saved it.</p>
@@ -79,6 +94,8 @@ export default function RelocationPlanView() {
           </div>
         </section>
       )}
+
+      {hasCosts && <PlanReadiness cashNeeded={totals.cashNeeded} cashIn={totals.cashIn} />}
 
       {PLAN_KEYS.map((key) => {
         const e = plan[key];
@@ -108,6 +125,12 @@ export default function RelocationPlanView() {
           </section>
         );
       })}
+
+      <div className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+        <p>Your plan, kept job offers and saved scenarios live only in this browser.</p>
+        <button type="button" className={`mt-2 ${button}`} onClick={deleteAll}>Delete everything saved in this browser</button>
+        <p role="status" className="mt-1">{deleted === "done" ? "Deleted." : deleted === "error" ? "This browser would not allow it. Clear the site's data in your browser settings." : ""}</p>
+      </div>
     </div>
   );
 }

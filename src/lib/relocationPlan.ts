@@ -1,3 +1,6 @@
+import { SHORTLIST_STORAGE_KEY } from "./jobShortlist";
+import { SCENARIOS_STORAGE_KEY } from "./savedScenarios";
+
 /**
  * "My Relocation Plan": the latest result a visitor chose to keep from each decision calculator, and what they add up to.
  *
@@ -5,6 +8,9 @@
  * recalculated here, so a summary is only as current as the day it was added.
  */
 export const PLAN_STORAGE_KEY = "rbn-relocation-plan-v1";
+
+/** Everything the site keeps in a visitor's browser: this plan, kept job offers and saved scenarios. */
+export const SAVED_DATA_KEYS: readonly string[] = [PLAN_STORAGE_KEY, SHORTLIST_STORAGE_KEY, SCENARIOS_STORAGE_KEY];
 
 export const PLAN_KEYS = ["job", "move", "closing", "fixer"] as const;
 export type PlanKey = (typeof PLAN_KEYS)[number];
@@ -26,6 +32,8 @@ export type PlanEntry = {
   cashIn?: number;
   /** Change in money to spend each month. */
   monthlyChange?: number;
+  /** The move: what it costs, without refundable deposits. The job offer: the moving cost it assumed. */
+  movingCost?: number;
   /** Where things are, so the next calculator can start from them. */
   fromCity?: string;
   toCity?: string;
@@ -63,7 +71,7 @@ export function parsePlan(raw: string | null): Plan {
       : [];
     out[key] = {
       key, url, figures, headline: text(e.headline, 400), savedOn: text(e.savedOn, 10),
-      cashNeeded: finite(e.cashNeeded), cashIn: finite(e.cashIn), monthlyChange: finite(e.monthlyChange),
+      cashNeeded: finite(e.cashNeeded), cashIn: finite(e.cashIn), monthlyChange: finite(e.monthlyChange), movingCost: finite(e.movingCost),
       fromCity: cityId(e.fromCity), toCity: cityId(e.toCity), salary: finite(e.salary),
     };
   }
@@ -98,6 +106,21 @@ export function planTotals(plan: Plan): PlanTotals {
 const CITY_PLACES: Record<string, string> = { "nyc-ny": "nyc", "philadelphia-pa": "phl", "pittsburgh-pa": "pa-pit", "chicago-il": "il-chicago" };
 const stateOfCity = (id: string) => /-([a-z]{2})$/.exec(id)?.[1] ?? "";
 
+const moveCost = (plan: Plan) => plan.move?.movingCost ?? plan.move?.cashNeeded;
+
+export type MovingMismatch = Readonly<{ assumed: number; estimate: number; url: string }>;
+
+/** The job offer was worked out with a different moving cost from the saved move estimate; null when they agree or either is missing. */
+export function movingMismatch(plan: Plan): MovingMismatch | null {
+  const assumed = plan.job?.movingCost;
+  const estimate = moveCost(plan);
+  if (assumed === undefined || estimate === undefined || Math.abs(assumed - estimate) < 100) return null;
+  const [path, query = ""] = plan.job!.url.split("?");
+  const qs = new URLSearchParams(query);
+  qs.set("moving", String(Math.round(estimate)));
+  return { assumed, estimate, url: `${path}?${qs}` };
+}
+
 /** Links that start the next calculator from what the plan already knows. */
 export function nextStepLink(key: PlanKey, plan: Plan): string {
   const known = plan.job ?? plan.move;
@@ -111,7 +134,8 @@ export function nextStepLink(key: PlanKey, plan: Plan): string {
   } else if (key === "job") {
     if (from) qs.set("c_city", from);
     if (to) qs.set("o_city", to);
-    if (plan.move?.cashNeeded !== undefined) qs.set("moving", String(Math.round(plan.move.cashNeeded)));
+    const moving = moveCost(plan);
+    if (moving !== undefined) qs.set("moving", String(Math.round(moving)));
   } else if (to) {
     if (key === "closing") {
       qs.set("role", "buyer");

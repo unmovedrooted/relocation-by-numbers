@@ -345,7 +345,7 @@ export default function MovingCostCalculator() {
               </div>
 
               <AddToPlan entry={() => ({
-                key: "move", headline: answer, cashNeeded: shown.cashNeeded, fromCity: fromCity || undefined, toCity: toCity || undefined,
+                key: "move", headline: answer, cashNeeded: shown.cashNeeded, movingCost: shown.trueCost, fromCity: fromCity || undefined, toCity: toCity || undefined,
                 figures: [
                   { label: "Route", value: route },
                   { label: "Method", value: info(shown.method).label },

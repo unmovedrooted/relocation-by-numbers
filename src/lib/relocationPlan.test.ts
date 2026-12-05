@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextStepLink, parsePlan, planTotals, type Plan, type PlanEntry } from "./relocationPlan";
+import { SAVED_DATA_KEYS, movingMismatch, nextStepLink, parsePlan, planTotals, type Plan, type PlanEntry } from "./relocationPlan";
 
 const entry = (key: PlanEntry["key"], path: string, extra: Partial<PlanEntry> = {}): PlanEntry => ({ key, url: `${path}?a=1`, headline: "h", figures: [{ label: "L", value: "V" }], savedOn: "2026-12-05", ...extra });
 const plan: Plan = {
@@ -41,5 +41,23 @@ describe("relocation plan", () => {
       expect(parsePlan(JSON.stringify({ job: { ...plan.job, url } })), url).toEqual({});
     }
     expect(parsePlan(JSON.stringify({ job: { ...plan.job, cashIn: "12", toCity: "<x>" } })).job).toMatchObject({ cashIn: undefined, toCity: undefined });
+  });
+});
+
+describe("moving cost agreement", () => {
+  const withCosts: Plan = { job: entry("job", "/job-offer-calculator", { movingCost: 7_000 }), move: entry("move", "/moving-cost-calculator", { cashNeeded: 9_000, movingCost: 5_400 }) };
+  it("points out a job offer worked out with another moving cost", () => {
+    expect(movingMismatch(withCosts)).toEqual({ assumed: 7_000, estimate: 5_400, url: "/job-offer-calculator?a=1&moving=5400" });
+    expect(nextStepLink("job", { move: withCosts.move })).toContain("moving=5400");
+  });
+  it("stays quiet when they agree or one is missing", () => {
+    expect(movingMismatch({ ...withCosts, job: entry("job", "/job-offer-calculator", { movingCost: 5_450 }) })).toBeNull();
+    expect(movingMismatch({ job: withCosts.job })).toBeNull();
+    expect(movingMismatch({ move: withCosts.move })).toBeNull();
+    expect(movingMismatch({ ...withCosts, job: entry("job", "/job-offer-calculator") })).toBeNull();
+  });
+  it("survives being stored and read back", () => {
+    expect(parsePlan(JSON.stringify(withCosts)).move!.movingCost).toBe(5_400);
+    expect(SAVED_DATA_KEYS).toHaveLength(3);
   });
 });
