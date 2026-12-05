@@ -24,6 +24,8 @@ import {
   type RenovationItemKey,
   type Strategy,
 } from "../lib/fixerUpper";
+import { CashCard, ReadyCard, RentalCard, StressCard, reserveHint } from "./FixerRiskCards";
+import { RENTAL_DEFAULTS as RD, cashPlan, compareWithReady, rentalAnalysis, rentalVerdict, stressTests, suggestedReserve } from "../lib/fixerRisk";
 import { CONDITIONS, EXTRA_ITEMS, estimateBySize, renovationOutcomes, type Condition, type ExtraKey } from "../lib/renovationEstimate";
 
 function money(n: number | null, digits = 0) {
@@ -131,6 +133,23 @@ export default function FixerUpperCalculator() {
   const [location, setLocation] = useState("");
   const [transfer, setTransfer] = useState(String(D.customTransferPct));
   const [target, setTarget] = useState(String(D.targetProfitPct));
+  // Living in it
+  const [temp, setTemp] = useState("");
+  const [readyPrice, setReadyPrice] = useState("");
+  const [readyClose, setReadyClose] = useState(String(D.closingValue));
+  // Renting it out
+  const [rent, setRent] = useState("");
+  const [vacancy, setVacancy] = useState(String(RD.vacancyPct));
+  const [management, setManagement] = useState(String(RD.managementPct));
+  const [maintenance, setMaintenance] = useState(String(RD.maintenancePct));
+  const [otherCost, setOtherCost] = useState(String(RD.otherMonthly));
+  const [refiLtv, setRefiLtv] = useState(String(RD.refiLtvPct));
+  const [refiRate, setRefiRate] = useState(String(RD.refiRatePct));
+  const [refiTerm, setRefiTerm] = useState(String(RD.refiTermYears));
+  const [refiCost, setRefiCost] = useState(String(RD.refiCostPct));
+  // Cash on hand
+  const [savings, setSavings] = useState("");
+  const [reserve, setReserve] = useState("");
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -154,7 +173,9 @@ export default function FixerUpperCalculator() {
     const strings: Record<string, (v: string) => void> = {
       price: setPrice, closing: setClosing, premium: setPremium, reno: setRenovation, cont: setContingency, months: setMonths, tax: setTax,
       ins: setInsurance, util: setUtilities, ltc: setLtc, rate: setRate, pts: setPoints, term: setTerm, arv: setArv, broker: setBroker,
-      transfer: setTransfer, target: setTarget,
+      transfer: setTransfer, target: setTarget, temp: setTemp, ready: setReadyPrice, readyc: setReadyClose, rent: setRent, vac: setVacancy,
+      mgmt: setManagement, maint: setMaintenance, oth: setOtherCost, rltv: setRefiLtv, rrate: setRefiRate, rterm: setRefiTerm, rcost: setRefiCost,
+      cash: setSavings, resv: setReserve,
     };
     for (const [k, setter] of Object.entries(strings)) {
       const v = qs.get(k);
@@ -169,7 +190,7 @@ export default function FixerUpperCalculator() {
     const fr = qs.get("freno");
     if (fr === "0" || fr === "1") setFinanceRenovation(fr === "1");
     const strat = qs.get("strat");
-    if (strat === "sell" || strat === "keep") setStrategy(strat);
+    if (strat === "sell" || strat === "keep" || strat === "rent") setStrategy(strat);
     const loc = qs.get("loc");
     if (loc !== null && (loc === "" || loc === "nyc" || STATES.some((s) => s.code === loc))) setLocation(loc);
     if (qs.get("size") === "1") {
@@ -212,14 +233,18 @@ export default function FixerUpperCalculator() {
       entries.push(["size", "1"], ["sqft", sqft], ["psf", perSqft], ["cond", condition]);
       for (const i of EXTRA_ITEMS) entries.push([`x_${i.key}`, extras[i.key]]);
     }
+    entries.push(["cash", savings], ["resv", reserve]);
+    if (strategy === "keep") entries.push(["temp", temp], ["ready", readyPrice], ["readyc", readyClose]);
+    if (strategy === "rent") entries.push(["rent", rent], ["vac", vacancy], ["mgmt", management], ["maint", maintenance], ["oth", otherCost], ["rltv", refiLtv], ["rrate", refiRate], ["rterm", refiTerm], ["rcost", refiCost]);
     for (const [key, value] of entries) if (value !== "") qs.set(key, value);
     setQS(qs);
-  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras]);
+  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras, savings, reserve, temp, readyPrice, readyClose, rent, vacancy, management, maintenance, otherCost, refiLtv, refiRate, refiTerm, refiCost]);
 
   const input: FixerInputs = {
     purchasePrice: num(price), closingMode, closingValue: num(closing), premiumPct: num(premium), renovationBudget, contingencyPct: num(contingency),
     months: num(months), taxMonthly: num(tax), insuranceMonthly: num(insurance), utilitiesMonthly: num(utilities), financing,
     loanToCostPct: num(ltc), ratePct: num(rate), pointsPct: num(points), interestOnly, termYears: num(term), financeRenovation,
+    tempHousingMonthly: strategy === "keep" ? num(temp) : 0,
     strategy, arv: num(arv), brokerPct: num(broker), transferPreset: location === "nyc" ? "nyc" : "custom", customTransferPct: num(transfer), targetProfitPct: num(target),
   };
   const inputKey = JSON.stringify(input);
@@ -229,9 +254,20 @@ export default function FixerUpperCalculator() {
   const table = useMemo(() => sensitivity(input), [inputKey]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const outcomes = useMemo(() => renovationOutcomes(input), [inputKey]);
-  const answer = verdict(input, result);
+  const renting = strategy === "rent";
+  const living = strategy === "keep";
+  const rental = renting
+    ? rentalAnalysis(input, { rentMonthly: num(rent), vacancyPct: num(vacancy), managementPct: num(management), maintenancePct: num(maintenance), otherMonthly: num(otherCost), refiLtvPct: num(refiLtv), refiRatePct: num(refiRate), refiTermYears: num(refiTerm), refiCostPct: num(refiCost) })
+    : null;
+  const needsRent = renting && rental === null;
+  const answer = rental ? rentalVerdict(rental, result.profit) : verdict(input, result);
+  const stress = stressTests(input);
+  const suggested = suggestedReserve(input);
+  const available = savings.trim() === "" ? null : num(savings);
+  const cash = cashPlan(input, reserve.trim() === "" ? suggested : num(reserve), available);
+  const ready = living ? compareWithReady(input, num(readyPrice), num(readyClose)) : null;
 
-  const inputsReady = input.purchasePrice > 0 && input.arv > 0 && !needsSize;
+  const inputsReady = input.purchasePrice > 0 && input.arv > 0 && !needsSize && !needsRent;
   const selling = strategy === "sell";
   const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : "Equity at completion";
   const placeName = nameOfLocation(location);
@@ -264,7 +300,11 @@ export default function FixerUpperCalculator() {
       ltc: { label: "loan-to-cost", value: ltc },
       rate: { label: "interest rate", value: rate },
       pts: { label: "points", value: points },
-      strat: { label: "exit strategy", value: strategy },
+      strat: { label: "your plan", value: strategy },
+      rent: { label: "rent", value: rent },
+      temp: { label: "rent elsewhere", value: temp },
+      ready: { label: "finished home price", value: readyPrice },
+      savings: { label: "your cash", value: savings },
       arv: { label: "after-repair value", value: arv },
       broker: { label: "broker fee", value: broker },
       loc: { label: "location", value: location },
@@ -299,6 +339,11 @@ export default function FixerUpperCalculator() {
           { Metric: "Equity at completion", Value: money(result.profit) },
           { Metric: "All-in cost as a share of after-repair value", Value: pct(result.allInToArv) },
         ]),
+    { Metric: "Cash to have, on plan (with reserve)", Value: money(cash.plan.total) },
+    { Metric: "Cash to have, combined downside (with reserve)", Value: money(cash.downside.total) },
+    ...stress.map((r) => ({ Metric: `Scenario: ${r.label}`, Value: `${money(r.profit)} (${money(r.changeFromPlan)})` })),
+    ...(ready ? [{ Metric: "Move-in-ready home total", Value: money(ready.readyTotal) }, { Metric: "Fixer-upper total to move in", Value: money(ready.fixerTotal) }] : []),
+    ...(rental ? [{ Metric: "Rental cash flow a month", Value: money(rental.monthlyCashFlow) }, { Metric: "Cash left in the property", Value: money(rental.cashLeftIn) }, { Metric: "Break-even rent", Value: money(rental.breakEvenRent) }] : []),
     { Metric: "Break-even purchase price", Value: money(result.breakEvenPrice) },
     { Metric: `Maximum offer for a ${input.targetProfitPct}% target`, Value: money(result.maxOffer) },
     { Metric: "70% rule of thumb", Value: money(result.seventyPercentRule) },
@@ -338,11 +383,17 @@ export default function FixerUpperCalculator() {
   return (
     <div className="text-slate-900 dark:text-slate-100">
       <div className="lg:hidden">
-        <MobileResultBar targetId="fixer-results" summary={inputsReady ? `${profitLabel}: ${money(result.profit)}, max offer ${money(result.maxOffer)}` : null} />
+        <MobileResultBar targetId="fixer-results" summary={inputsReady ? rental ? `Cash flow ${money(rental.monthlyCashFlow)} a month` : `${profitLabel}: ${money(result.profit)}, max offer ${money(result.maxOffer)}` : null} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* INPUTS */}
         <div className="space-y-3">
+          <div className={cardCls}>
+            <div className={cardHead}>What are you planning to do with this property?</div>
+            <Segmented<Strategy> label="Your plan" value={strategy} onChange={setStrategy} options={[{ value: "keep", label: "Live in it" }, { value: "rent", label: "Rent it out" }, { value: "sell", label: "Sell it" }]} />
+            <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">{living ? "Compare what you put in with the finished value, and with buying a home that needs no work." : renting ? "See the rent it needs, the cash flow after a new loan and how much of your cash stays in." : "See the profit, the most you should offer and your return."}</p>
+          </div>
+
           <div className={cardCls}>
             <div className={cardHead}>Purchase</div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -472,10 +523,7 @@ export default function FixerUpperCalculator() {
           </div>
 
           <div className={cardCls}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Exit</div>
-              <Segmented<Strategy> label="Exit strategy" value={strategy} onChange={setStrategy} options={[{ value: "sell", label: "Sell (flip)" }, { value: "keep", label: "Keep (live in or hold)" }]} />
-            </div>
+            <div className={cardHead}>After the work</div>
             <div className="grid gap-3 sm:grid-cols-2">
               {field("After-repair value ($)", arv, setArv, { tip: "What the home should be worth once the work is done, based on recent sales of similar renovated homes nearby." })}
               {field(selling ? "Target profit (% of project cost)" : "Target cushion (% of project cost)", target, setTarget, { tip: selling ? "The profit you want, as a share of total project cost. It sets the maximum offer." : "How much more than your all-in cost you want the finished home to be worth. It sets the maximum offer." })}
@@ -495,7 +543,35 @@ export default function FixerUpperCalculator() {
                 </>
               )}
             </div>
-            {!selling && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Keeping the home: no selling costs are counted, and the result is the equity you would hold when the work is done.</p>}
+            {!selling && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Keeping the home: no selling costs are counted, and equity is the finished value less what you put in.</p>}
+            {living && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {field("Rent elsewhere while work runs ($/month)", temp, setTemp, { placeholder: "0", tip: "What you pay to live somewhere else until the home is ready." })}
+                {field("Comparable move-in-ready home price ($)", readyPrice, setReadyPrice, { placeholder: "Optional", tip: "What a similar home that needs no work costs nearby." })}
+                {field("Its closing costs (% of price)", readyClose, setReadyClose)}
+              </div>
+            )}
+            {renting && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {field("Expected rent ($/month)", rent, setRent, { placeholder: "Needed", tip: "Use rents for similar finished homes nearby." })}
+                {field("Empty months, as a share of rent (%)", vacancy, setVacancy)}
+                {field("Property management (% of rent collected)", management, setManagement, { tip: "Enter 0 if you will manage it yourself." })}
+                {field("Maintenance set aside (% of rent)", maintenance, setMaintenance)}
+                {field("Other owner costs ($/month)", otherCost, setOtherCost, { tip: "Association dues and utilities you pay as landlord. Property tax and insurance come from the holding period figures." })}
+                {field("New loan after the work (% of finished value)", refiLtv, setRefiLtv, { tip: "A long-term loan that replaces the renovation loan. Enter 0 for none." })}
+                {field("New loan rate (%)", refiRate, setRefiRate)}
+                {field("New loan term (years)", refiTerm, setRefiTerm)}
+                {field("New loan costs (% of loan)", refiCost, setRefiCost)}
+              </div>
+            )}
+          </div>
+
+          <div className={cardCls}>
+            <div className={cardHead}>Your cash</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("Cash you have for this ($)", savings, setSavings, { placeholder: "Optional" })}
+              {field("Emergency reserve to keep ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "Money kept aside for surprises beyond the contingency. Leave blank to use the suggested figure." })}
+            </div>
           </div>
         </div>
 
@@ -504,7 +580,7 @@ export default function FixerUpperCalculator() {
           <ChangeNote note={changeNote} onDismiss={dismissChangeNote} />
           {!inputsReady ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-              {needsSize ? "Enter the living area and your contractor's price per square foot to see the numbers." : "Enter a purchase price and an after-repair value to see the numbers."}
+              {needsSize ? "Enter the living area and your contractor's price per square foot to see the numbers." : needsRent && input.purchasePrice > 0 && input.arv > 0 ? "Enter the expected monthly rent to see the numbers." : "Enter a purchase price and an after-repair value to see the numbers."}
             </div>
           ) : (
             <>
@@ -513,8 +589,8 @@ export default function FixerUpperCalculator() {
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   {[
                     ["All-in cost", money(result.allInCost)],
-                    [profitLabel, money(result.profit)],
-                    ["Break-even price", money(result.breakEvenPrice)],
+                    rental ? ["Cash flow a month", money(rental.monthlyCashFlow)] : [profitLabel, money(result.profit)],
+                    rental ? ["Cash left in", money(Math.max(0, rental.cashLeftIn))] : ["Break-even price", money(result.breakEvenPrice)],
                     [`Max offer (${input.targetProfitPct}% target)`, money(result.maxOffer)],
                   ].map(([k, v]) => (
                     <div key={k}>
@@ -552,6 +628,10 @@ export default function FixerUpperCalculator() {
                   {outcomes.map((o) => <li key={o.key}><span className="font-medium">{o.label}:</span> {o.assumption.charAt(0).toLowerCase() + o.assumption.slice(1)}.</li>)}
                 </ul>
               </div>
+
+              <CashCard cash={cash} available={available} />
+              {living && <ReadyCard comparison={ready} price={input.purchasePrice} finishedValue={input.arv} readyPrice={num(readyPrice)} />}
+              {rental && <RentalCard rental={rental} />}
 
               <div className={cardCls}>
                 <div className={cardHead}>What it really costs</div>
@@ -608,23 +688,25 @@ export default function FixerUpperCalculator() {
                 </p>
               </div>
 
+              <StressCard rows={stress} planProfit={result.profit} figure={selling ? "Profit or loss" : "Equity"} />
+
               <div className={cardCls}>
                 <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">What if the price or the renovation changes?</div>
                 <div className="mb-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
                   {selling ? "Profit or loss" : "Equity at completion"} by purchase price. Columns add a renovation overrun on top of your budget and contingency, paid in cash.
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[20rem] text-xs">
+                  <table className="w-full table-fixed text-xs">
                     <thead>
                       <tr className="text-left text-slate-500 dark:text-slate-400">
-                        <th scope="col" className="py-1.5 pr-2 font-medium">Purchase price</th>
-                        {SENSITIVITY_OVERRUNS.map((o) => <th key={o} scope="col" className="py-1.5 text-right font-medium">{o}% overrun</th>)}
+                        <th scope="col" className="w-[28%] py-1.5 pr-1 font-medium">Purchase price</th>
+                        {SENSITIVITY_OVERRUNS.map((o) => <th key={o} scope="col" className="py-1.5 text-right font-medium">{o}% over</th>)}
                       </tr>
                     </thead>
                     <tbody className="text-slate-700 dark:text-slate-300">
                       {table.map((row, index) => (
                         <tr key={index} className={`border-t border-slate-100 dark:border-slate-800 ${row.isCurrent ? "bg-slate-100 font-semibold dark:bg-slate-800" : ""}`}>
-                          <th scope="row" className="py-1.5 pr-2 text-left font-medium">{money(row.price)}{row.isCurrent ? " (yours)" : ""}</th>
+                          <th scope="row" className="py-1.5 pr-1 text-left font-medium">{money(row.price)}{row.isCurrent ? <span className="block text-[10px] font-normal">yours</span> : null}</th>
                           {row.cells.map((c) => (
                             <td key={c.overrunPct} className={`py-1.5 text-right font-semibold ${c.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>{money(c.profit)}</td>
                           ))}
@@ -646,6 +728,7 @@ export default function FixerUpperCalculator() {
                   { label: "Holding costs a month", value: money(num(tax) + num(insurance) + num(utilities)), source: sourceFor(`${tax}/${insurance}/${utilities}`, `${D.taxMonthly}/${D.insuranceMonthly}/${D.utilitiesMonthly}`, "sample") },
                   { label: "After-repair value", value: money(input.arv), source: sourceFor(arv, String(D.arv), "sample") },
                   ...(selling ? [{ label: "Broker fee", value: `${broker}%`, source: sourceFor(broker, String(D.brokerPct), "planning") }] : []),
+                  ...(renting ? [{ label: "Rent", value: `${money(num(rent))} a month`, source: "yours" as const }, { label: "Vacancy, management, maintenance", value: `${vacancy}%, ${management}%, ${maintenance}%`, source: sourceFor(`${vacancy}/${management}/${maintenance}`, `${RD.vacancyPct}/${RD.managementPct}/${RD.maintenancePct}`, "planning") }, { label: "New loan", value: `${refiLtv}% of value at ${refiRate}% for ${refiTerm} years`, source: sourceFor(`${refiLtv}/${refiRate}/${refiTerm}`, `${RD.refiLtvPct}/${RD.refiRatePct}/${RD.refiTermYears}`, "planning") }] : []),
                   { label: selling ? "Target profit" : "Target cushion", value: `${target}%`, source: sourceFor(target, String(D.targetProfitPct), "planning") },
                 ]}
               />

@@ -51,7 +51,11 @@ const FAQ_ITEMS = [
   },
   {
     q: "Can I use this if I plan to live in the house?",
-    a: "Yes. Choose keep instead of sell. The calculator then leaves out selling costs and shows the equity you would hold when the work is done, your all-in cost as a share of the finished value, and the most you could pay for the cushion you want.",
+    a: "Yes. Choose Live in it. The calculator leaves out selling costs, shows the equity you would hold when the work is done, counts rent you pay elsewhere in the meantime and compares the total with buying a comparable move-in-ready home.",
+  },
+  {
+    q: "Can I use it for a rental?",
+    a: "Choose Rent it out and enter the expected rent. You see operating income, the payment on a new long-term loan, monthly cash flow, the cash left in the property and the rent needed to break even. Income tax and price changes are not included.",
   },
 ];
 
@@ -70,6 +74,9 @@ const webAppSchema = {
     "Works for any U.S. location, with typical property tax by state",
     "New York City transfer taxes filled in",
     "Sensitivity table across purchase price and renovation overruns",
+    "Downside scenarios and the cash needed to finish, with a reserve",
+    "Comparison with buying a move-in-ready home",
+    "Rental cash flow and break-even rent",
     "PDF and CSV export, shareable links",
   ],
   author: { "@type": "Organization", name: "Relocation by Numbers", url: SITE_URL },
@@ -134,6 +141,10 @@ export default function Page() {
                     It then compares that total with the after-repair value. If you sell, broker fees and transfer taxes come out first. Because
                     some costs grow with the price you pay, the break-even price and maximum offer are solved exactly rather than estimated.
                   </p>
+                  <p>
+                    The same math is then run with overruns, delays, a lower finished value and, with a loan, a higher rate, to show the cash
+                    you would need and what you stand to lose.
+                  </p>
                 </div>
 
                 <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
@@ -143,8 +154,8 @@ export default function Page() {
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Maximum offer</strong> = (after-repair value − selling costs) ÷ (1 + target profit) − closing costs − renovation with contingency − holding costs − financing costs</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even price</strong> = the maximum offer with a target profit of 0</p>
                   <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                    When closing costs, a premium or loan costs scale with the price, they are moved into the divisor, so the answer stays exact. In keep
-                    mode there are no selling costs.
+                    When closing costs, a premium or loan costs scale with the price, they are moved into the divisor, so the answer stays exact. If you
+                    live in the home or rent it out there are no selling costs.
                   </p>
                 </blockquote>
               </div>

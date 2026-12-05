@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const GROUPS: { id: ValidationCase["calculator"]; name: string; href: string; limits: string }[] = [
   { id: "job-offer", name: "Job Offer Relocation Calculator", href: "/job-offer-calculator", limits: "Equity, vesting, a partner's income, working in one state while living in another and part-year moves are not modeled." },
-  { id: "fixer-upper", name: "Fixer-Upper Calculator", href: "/fixer-upper-calculator", limits: "Renovation cost and finished value are your figures. Loan interest assumes the whole loan is drawn from the first day." },
+  { id: "fixer-upper", name: "Fixer-Upper Calculator", href: "/fixer-upper-calculator", limits: "Renovation cost, rent and finished value are your figures. Loan interest assumes the whole loan is drawn from the first day. Income tax is not modeled." },
   { id: "closing-costs", name: "Closing Costs Calculator", href: "/closing-costs-calculator", limits: "Lender, title and similar fees are planning estimates. Exemptions, credits and prorations are not modeled." },
 ];
 

@@ -13,7 +13,8 @@
 
 export type ClosingMode = "usd" | "pct";
 export type Financing = "cash" | "loan";
-export type Strategy = "sell" | "keep";
+/** "keep" is living in the home; "rent" holds it as a rental. Neither has selling costs. */
+export type Strategy = "sell" | "keep" | "rent";
 export type TransferPreset = "nyc" | "custom";
 
 export type FixerInputs = {
@@ -29,6 +30,8 @@ export type FixerInputs = {
   taxMonthly: number;
   insuranceMonthly: number;
   utilitiesMonthly: number;
+  /** Rent paid elsewhere while the work runs. */
+  tempHousingMonthly?: number;
   financing: Financing;
   /** Loan as a percent of the cost it funds: the purchase price, plus the renovation budget with contingency when that is financed. */
   loanToCostPct: number;
@@ -146,7 +149,7 @@ type Linear = {
 function costLine(i: FixerInputs, overrunPct = 0): Linear {
   const planned = nn(i.renovationBudget) * (1 + nn(i.contingencyPct) / 100);
   const overrun = planned * (nn(overrunPct) / 100);
-  const holding = nn(i.months) * (nn(i.taxMonthly) + nn(i.insuranceMonthly) + nn(i.utilitiesMonthly));
+  const holding = nn(i.months) * (nn(i.taxMonthly) + nn(i.insuranceMonthly) + nn(i.utilitiesMonthly) + nn(i.tempHousingMonthly ?? 0));
   const loan = i.financing === "loan";
   const ltc = loan ? Math.min(100, nn(i.loanToCostPct)) / 100 : 0;
   const loanPerPrice = ltc;
@@ -172,7 +175,7 @@ export type SaleSide = Readonly<{ sellingCosts: number; transferTax: number; bro
 /** What the finished home brings in. In "keep" mode nothing is sold, so there are no selling costs and the value is the ARV. */
 export function saleSide(i: FixerInputs): SaleSide {
   const arv = nn(i.arv);
-  if (i.strategy === "keep") return { sellingCosts: 0, transferTax: 0, brokerFee: 0, netProceeds: arv };
+  if (i.strategy !== "sell") return { sellingCosts: 0, transferTax: 0, brokerFee: 0, netProceeds: arv };
   const brokerFee = arv * (nn(i.brokerPct) / 100);
   const transferTax = arv * transferTaxRate(i, arv);
   return { sellingCosts: brokerFee + transferTax, transferTax, brokerFee, netProceeds: arv - brokerFee - transferTax };

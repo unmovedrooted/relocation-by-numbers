@@ -2,6 +2,7 @@ import { closingCosts, transferTaxes, FEE_DEFAULTS, type ClosingInputs, type Tax
 import { DEFAULT_INPUTS as FIXER, analyze } from "./fixerUpper";
 import { DEFAULT_OFFER, netOneTimes, repaymentAt, side, type Job } from "./jobOffer";
 import { estimateBySize } from "./renovationEstimate";
+import { RENTAL_DEFAULTS, compareWithReady, rentalAnalysis, stressTests } from "./fixerRisk";
 
 /**
  * Worked test cases shown on the /accuracy page and run by the test suite. Each expected figure is worked out by hand (or taken from
@@ -102,6 +103,21 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
     inputs: "1,316 square feet at a contractor's $215 a square foot, plus a 20% contingency", expected: 339_528,
     working: "1,316 x $215 = $282,940; plus 20% ($56,588) = $339,528.",
     actual: () => analyze({ ...FIXER, renovationBudget: estimateBySize(1_316, 215)!.budget, contingencyPct: 20 }).renovation,
+  },
+  {
+    id: "fix-combined", calculator: "fixer-upper", title: "Overrun, delay and a lower value together",
+    inputs: "Same cash project: renovation 15% over, 3 months late, worth 10% less", expected: -14_100,
+    working: "$41,100 profit - $10,350 overrun - $2,100 holding - $42,750 lower net sale.",
+    actual: () => stressTests(FIXER).find((r) => r.key === "combined")!.profit,
+  },
+  {
+    id: "fix-ready", calculator: "fixer-upper", title: "Price that matches a move-in-ready home", inputs: "Same project against a $400,000 finished home with 3% closing", expected: 333_009.71,
+    working: "($412,000 - $69,000) / 1.03.", actual: () => compareWithReady(FIXER, 400_000, 3)!.matchingPrice,
+  },
+  {
+    id: "fix-rent-cash", calculator: "fixer-upper", title: "Cash left in a rental after the new loan", inputs: "Same cash project, new loan of 75% of $450,000 with 3% costs", expected: 59_025,
+    working: "$386,400 spent - ($337,500 loan - $10,125 costs).",
+    actual: () => rentalAnalysis({ ...FIXER, strategy: "rent" }, { ...RENTAL_DEFAULTS, rentMonthly: 3_500 })!.cashLeftIn,
   },
   {
     id: "close-under-mansion", calculator: "closing-costs", title: "Just under the New York mansion tax", inputs: "$999,999 home", expected: 0,
