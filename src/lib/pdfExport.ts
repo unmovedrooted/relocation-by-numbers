@@ -31,11 +31,19 @@ const SLATE_200: [number, number, number] = [226, 232, 240];
 const SLATE_50: [number, number, number] = [248, 250, 252];
 const WHITE: [number, number, number] = [255, 255, 255];
 
+/** The built-in PDF fonts have no arrows or mathematical signs; left in, they print as stray punctuation. */
+const PDF_SUBSTITUTES: [RegExp, string][] = [[/→/g, "to"], [/−/g, "-"], [/≈/g, "about "], [/≤/g, "<="], [/≥/g, ">="]];
+export const pdfText = (s: string): string => PDF_SUBSTITUTES.reduce((out, [from, to]) => out.replace(from, to), s);
+
 /**
- * Builds and downloads a branded one-page PDF report from a list of
+ * Builds and downloads a branded PDF report from a list of
  * Metric/Value rows. Runs entirely client-side (no server round trip).
  */
-export function downloadPdfReport({ filename, title, subtitle, rows, footerNote }: PdfReportOptions): void {
+export function downloadPdfReport(options: PdfReportOptions): void {
+  buildPdfReport(options).save(`${options.filename}.pdf`);
+}
+
+export function buildPdfReport({ title, subtitle, rows, footerNote }: Omit<PdfReportOptions, "filename">): jsPDF {
   const doc = new jsPDF({ unit: "pt", format: "letter" }) as DocWithAutoTable;
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = 40;
@@ -60,14 +68,19 @@ export function downloadPdfReport({ filename, title, subtitle, rows, footerNote 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(...SLATE_900);
-  doc.text(title, marginX, cursorY);
+  const textWidth = pageWidth - marginX * 2;
+  const titleLines = doc.splitTextToSize(pdfText(title), textWidth) as string[];
+  doc.text(titleLines, marginX, cursorY);
+  cursorY += (titleLines.length - 1) * 18;
 
   if (subtitle) {
     cursorY += 18;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10.5);
     doc.setTextColor(...SLATE_600);
-    doc.text(subtitle, marginX, cursorY);
+    const subtitleLines = doc.splitTextToSize(pdfText(subtitle), textWidth) as string[];
+    doc.text(subtitleLines, marginX, cursorY);
+    cursorY += (subtitleLines.length - 1) * 14;
   }
 
   cursorY += 16;
@@ -86,8 +99,8 @@ export function downloadPdfReport({ filename, title, subtitle, rows, footerNote 
     startY: cursorY + 16,
     head: [["Metric", "Value"]],
     body: rows.map((r) => [
-      String(r.Metric ?? ""),
-      r.Value === null || r.Value === undefined || r.Value === "" ? "—" : String(r.Value),
+      pdfText(String(r.Metric ?? "")),
+      r.Value === null || r.Value === undefined || r.Value === "" ? "—" : pdfText(String(r.Value)),
     ]),
     margin: { left: marginX, right: marginX },
     styles: { fontSize: 10, cellPadding: 7, textColor: [30, 41, 59] },
@@ -99,12 +112,18 @@ export function downloadPdfReport({ filename, title, subtitle, rows, footerNote 
   // ── Footer note ─────────────────────────────────────────────────────────
   if (footerNote) {
     const finalY = doc.lastAutoTable?.finalY ?? cursorY + 16;
-    const wrapped = doc.splitTextToSize(footerNote, pageWidth - marginX * 2) as string[];
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
     doc.setTextColor(...SLATE_400);
-    doc.text(wrapped, marginX, finalY + 22);
+    const wrapped = doc.splitTextToSize(pdfText(footerNote), textWidth) as string[];
+    let y = finalY + 22;
+    // A table that ends near the foot of a page would push the note off it.
+    if (y + (wrapped.length - 1) * 11 > doc.internal.pageSize.getHeight() - marginX) {
+      doc.addPage();
+      y = marginX + 10;
+    }
+    doc.text(wrapped, marginX, y);
   }
 
-  doc.save(`${filename}.pdf`);
+  return doc;
 }

@@ -1,5 +1,5 @@
 import Disclosure from "./Disclosure";
-import { vestedShare, type Horizon, type Job, type OfferResult, type Vesting } from "../lib/jobOffer";
+import { stockTreatment, vestedShare, type Horizon, type Job, type OfferResult, type Vesting } from "../lib/jobOffer";
 
 /** Advanced pay and benefit inputs, and the headline and long-term cards, for the Job Offer Relocation Calculator. */
 
@@ -79,11 +79,15 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
   );
 }
 
+/** Beyond this, a count of months says less than "it does not really come back". */
+const LONG_PAYBACK_MONTHS = 120;
+
 /** How long the move takes to pay for itself in cash, in one sentence. */
 export function paybackText(r: OfferResult): string {
   if (r.uncoveredCost <= 0) return r.movingCost > 0 || r.uncoveredCost < 0 ? `Moving: the one-time money covers your costs of leaving and moving, with ${money(-r.uncoveredCost)} left over.` : "Moving: no moving cost is entered.";
   if (r.paybackMonths === null) return `Moving: ${money(r.uncoveredCost)} is not covered by the one-time money, and with no extra money to spend each month you would not earn it back.`;
   const months = Math.ceil(r.paybackMonths);
+  if (months > LONG_PAYBACK_MONTHS) return `Moving: ${money(r.uncoveredCost)} is not covered by the one-time money. At this year's figures your extra spending money would take more than ${LONG_PAYBACK_MONTHS / 12} years to earn it back.`;
   return `Moving: ${money(r.uncoveredCost)} is not covered by the one-time money. Your extra spending money earns it back in about ${months} ${months === 1 ? "month" : "months"}.`;
 }
 
@@ -105,25 +109,51 @@ export function Headline({ result, offerSalary }: { result: OfferResult; offerSa
     </div>
   );
   const salary = (s: number | null) => (s === null ? "None in range" : money(s));
+  // What the uncovered cost holds beyond the move and the employer's money is what leaving gives up.
+  const forfeited = Math.max(0, result.uncoveredCost - result.movingCost + result.oneTimes.total);
+  const groupCls = "mt-3 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300";
   return (
     <div className={`rounded-2xl border p-5 ${border}`} aria-live="polite">
       <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Is the new job financially worth it?</h2>
       <p className="mt-1 text-base font-bold leading-snug text-slate-900 dark:text-white">{verdict}</p>
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+      <h3 className={groupCls}>Repeats every year</h3>
+      <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-3">
         {tile("More to spend each month", signedMoney(cash / 12), tone(cash), true)}
         {tile("Total yearly benefit", signedMoney(total), tone(total), true)}
         {tile("Retirement and health savings a year", signedMoney(result.savingsDifference), tone(result.savingsDifference))}
         {Math.abs(result.stockDifference) > 0.5 ? tile("Stock after tax, a year", signedMoney(result.stockDifference), tone(result.stockDifference)) : tile("Spendable a year", signedMoney(cash), tone(cash))}
-        {tile("Break-even salary, same total", salary(result.breakEvenSalary), "text-slate-900 dark:text-white")}
-        {tile("Break-even salary, same spending money", salary(result.spendableBreakEven), "text-slate-900 dark:text-white")}
       </dl>
-      <p className="mt-3 text-sm font-medium leading-6 text-slate-900 dark:text-white">{paybackText(result)}</p>
+      <h3 className={groupCls}>Happens once</h3>
+      <dl className="mt-1 grid grid-cols-3 gap-x-3">
+        {tile("Employer money after tax", signedMoney(result.oneTimes.total), tone(result.oneTimes.total))}
+        {tile("Moving cost", signedMoney(-result.movingCost), tone(-result.movingCost))}
+        {tile("Given up by leaving", signedMoney(-forfeited), tone(-forfeited))}
+      </dl>
+      <p className="mt-2 text-sm font-medium leading-6 text-slate-900 dark:text-white">{paybackText(result)}</p>
+      <h3 className={groupCls}>Offer salary needed to break even</h3>
+      <dl className="mt-1 grid grid-cols-2 gap-x-4">
+        {tile("Same total yearly value", salary(result.breakEvenSalary), "text-slate-900 dark:text-white")}
+        {tile("Same money to spend", salary(result.spendableBreakEven), "text-slate-900 dark:text-white")}
+      </dl>
       <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">The offer salary entered is {money(offerSalary)}. Of the yearly {signedMoney(total)}: {signedMoney(cash)} to spend, {signedMoney(result.savingsDifference)} savings{Math.abs(result.stockDifference) > 0.5 ? `, ${signedMoney(result.stockDifference)} stock` : ""}.</p>
     </div>
   );
 }
 
-export function YearsAhead({ horizons, offer }: { horizons: readonly Horizon[]; offer: Job }) {
+function StockNote({ name, job }: { name: string; job: Job }) {
+  const t = stockTreatment(job);
+  if (!t) return null;
+  const later = t.laterYears > 0 ? `${money(t.laterYears)} a year` : "no stock";
+  return (
+    <p className={`mt-2 ${noteCls}`}>
+      {t.scheduled
+        ? `${name}: years 1 to 4 follow your vesting schedule. From year 5 the totals count ${later}, taken from the typical-year figure.`
+        : `${name}: ${later} of stock is counted in every year, including after year 4. That assumes new grants keep coming. If your grant ends after four years, enter it by year and leave the typical-year figure blank.`}
+    </p>
+  );
+}
+
+export function YearsAhead({ horizons, current, offer }: { horizons: readonly Horizon[]; current: Job; offer: Job }) {
   const largest = Math.max(1, ...horizons.map((h) => Math.abs(h.total)));
   return (
     <div className={cardCls}>
@@ -143,6 +173,8 @@ export function YearsAhead({ horizons, offer }: { horizons: readonly Horizon[]; 
         </tbody>
       </table>
       {offer.vesting && vestedShare(offer.vesting, 1) < 1 && <p className={`mt-2 ${noteCls}`}>The total leaves out the part of the new match that would not yet be yours at the end of each period.</p>}
+      <StockNote name="New job stock" job={offer} />
+      <StockNote name="Current job stock" job={current} />
       <p className={`mt-2 ${noteCls}`}>Uses this year&apos;s tax rules, with pay and rent growing only by what you enter above inflation. It assumes you are still in the job, and does not count investment growth.</p>
     </div>
   );

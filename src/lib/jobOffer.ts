@@ -88,7 +88,10 @@ export type OfferInputs = {
   housingRisePct?: number;
 };
 
-const nn = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+/** Entries beyond these are mistakes; capping them keeps the arithmetic finite. */
+const MAX_AMOUNT = 1_000_000_000;
+const MAX_GROWTH_PCT = 100;
+const nn = (v: number) => (Number.isFinite(v) && v > 0 ? Math.min(v, MAX_AMOUNT) : 0);
 
 const realCity = (id: string) => {
   const c = findCity(id);
@@ -151,6 +154,14 @@ export function typicalStock(job: Job): number {
   return Array.from({ length: SCHEDULE_YEARS }, (_, y) => stockInYear(job, y)).reduce((a, b) => a + b, 0) / SCHEDULE_YEARS;
 }
 
+/** In plain words, which stock the years-ahead totals count for a job; null when it has none. */
+export function stockTreatment(job: Job): { scheduled: boolean; laterYears: number } | null {
+  const scheduled = job.stockSchedule !== undefined;
+  const laterYears = nn(job.stockAnnual ?? 0);
+  const early = job.stockSchedule?.some((v) => nn(v) > 0) ?? false;
+  return early || laterYears > 0 ? { scheduled, laterYears } : null;
+}
+
 /** The job as it is in one particular year, for stock that vests unevenly. */
 const inStockYear = (job: Job, year: number): Job => ({ ...job, stockSchedule: undefined, stockAnnual: stockInYear(job, year) });
 
@@ -174,7 +185,9 @@ export function side(job: Job, filing: FilingStatus, otherMonthly: number): Side
   const b = breakdown(job, filing);
   const roth = job.k401Type === "roth";
   const contribution = roth ? Math.min(contributionOf(job), wages(job)) : b.k401;
-  const takeHome = b.net - (roth ? contribution : 0) - (job.premiumsPreTax === false ? premiumsYear(job) : 0);
+  // A premium taken before tax is already out of the taxed pay. Any part larger than the pay is still owed.
+  const unpaid = job.premiumsPreTax === false ? premiumsYear(job) : Math.max(0, premiumsYear(job) - nn(job.salary) - expectedBonus(job));
+  const takeHome = b.net - (roth ? contribution : 0) - unpaid;
   const matched = nn(job.salary) > 0 ? Math.min((contribution / nn(job.salary)) * 100, nn(job.matchCapPct)) : 0;
   const match = (nn(job.salary) * matched * nn(job.matchRatePct)) / 10_000;
   const housing = (job.housingMonthly === null ? typicalRent(job.state, job.cityId) : nn(job.housingMonthly)) * 12;
@@ -203,7 +216,7 @@ export function afterTax(job: Job, filing: FilingStatus, payment: number): numbe
 }
 
 const MAX_SALARY = 5_000_000;
-const signed = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? v : 0);
+const signed = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? Math.max(-MAX_AMOUNT, Math.min(MAX_AMOUNT, v)) : 0);
 
 /**
  * The offer salary at which the offer matches the current job each year, everything else unchanged: on total value, or on the money
@@ -249,7 +262,7 @@ export type Horizon = Readonly<{
  */
 export function projection(i: OfferInputs, horizons: readonly number[] = HORIZONS): Horizon[] {
   const offerOther = i.otherMonthlyOffer ?? scaledOtherSpending(i);
-  const grow = (pct: number | undefined, year: number) => Math.pow(1 + Math.max(-50, signed(pct)) / 100, year);
+  const grow = (pct: number | undefined, year: number) => Math.pow(1 + Math.max(-50, Math.min(MAX_GROWTH_PCT, signed(pct))) / 100, year);
   const inYear = (job: Job, other: number, y: number) => {
     const factor = grow(job.raisePct, y);
     const rent = job.housingMonthly === null ? typicalRent(job.state, job.cityId) : nn(job.housingMonthly);

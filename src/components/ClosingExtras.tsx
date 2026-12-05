@@ -112,7 +112,15 @@ export function CashToClose({ result, hasLoan }: { result: ClosingResult; hasLoa
         <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Still to bring to closing</span><span className="text-lg font-bold text-slate-900 dark:text-slate-100">{signed(result.cashToClose)}</span></div>
         {result.earnestMoney + result.paidEarly > 0 && <div className="flex justify-between gap-3 text-xs"><span>All the cash the purchase takes, including what you have paid</span><span className="font-semibold">{money(result.cash)}</span></div>}
       </div>
-      <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-400">If fees and prepaid items came in {ESTIMATE_SWING_PCT}% lower or higher, with taxes unchanged: <span className="whitespace-nowrap font-semibold">{signed(range.low)}</span> to <span className="whitespace-nowrap font-semibold">{signed(range.high)}</span>.</p>
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-center text-xs text-slate-600 dark:text-slate-400">
+        {([["Lower", range.low], ["Estimate", result.cashToClose], ["Higher", range.high]] as const).map(([label, value]) => (
+          <div key={label} className="rounded-lg bg-slate-50 px-1 py-2 dark:bg-slate-800">
+            <dt>{label}</dt>
+            <dd className="mt-0.5 whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-100">{signed(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">Lower and higher assume fees and prepaid items still to be paid come in {ESTIMATE_SWING_PCT}% under or over, with taxes unchanged. This is a rough range, not a probability.</p>
       {result.financedFee > 0 && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{money(result.financedFee)} of program fee is added to the loan, which becomes {money(result.loanTotal)}. You repay it with interest.</p>}
       {hasLoan && result.prepaidInterest === null && <p className="mt-3 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">Interest due at closing is not included yet. Enter the interest rate and closing date.</p>}
       {credits > result.total + result.prepaids && <p className="mt-3 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">The credits are larger than your costs. Lenders usually do not allow credits to be paid out or to cover the down payment.</p>}

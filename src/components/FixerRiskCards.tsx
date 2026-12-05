@@ -77,7 +77,7 @@ export function StressCard({ rows, planProfit, figure, own, setOwn, hasLoan }: {
   return (
     <div className={cardCls}>
       <div className={headCls}>What if things go wrong?</div>
-      <p className={`mb-2 ${noteCls}`}>Each line changes one thing at your price, except the combined ones. They are illustrations, not odds. On plan: {money(planProfit)}.</p>
+      <p className={`mb-2 ${noteCls}`}>Each line changes one thing at your price, except the combined ones. They are illustrations, not odds. On plan: {money(planProfit)}.{rows.some((r) => r.maxOffer === null) ? " A max offer of None means no price reaches your target in that case." : ""}</p>
       <table className="w-full table-fixed text-xs text-slate-700 dark:text-slate-300">
         <thead>
           <tr className="align-bottom text-slate-500 dark:text-slate-400"><th scope="col" className="w-[42%] py-1.5 pr-1 text-left font-medium">Scenario</th><th scope="col" className="px-1 py-1.5 text-right font-medium">{figure}, and change</th><th scope="col" className="py-1.5 pl-1 text-right font-medium">Max offer</th></tr>
@@ -90,7 +90,7 @@ export function StressCard({ rows, planProfit, figure, own, setOwn, hasLoan }: {
                 <span className={`block font-semibold ${r.profit >= 0 ? good : bad}`}>{money(r.profit)}</span>
                 <span className="block text-slate-600 dark:text-slate-400">{money(r.changeFromPlan)}</span>
               </td>
-              <td className="py-1.5 pl-1 text-right">{money(r.maxOffer)}</td>
+              <td className="py-1.5 pl-1 text-right">{r.maxOffer === null ? "None" : money(r.maxOffer)}</td>
             </tr>
           ))}
         </tbody>

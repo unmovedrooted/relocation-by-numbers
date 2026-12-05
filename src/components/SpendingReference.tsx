@@ -13,7 +13,11 @@ export default function SpendingReference({ location, labelCls, selectCls }: { l
   const area = picked || areaFor(location);
   return (
     <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-      <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">What did homeowners spend on projects like these?</summary>
+      <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+        What did homeowners spend on projects like these?
+        <span className="ml-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">Past spending, not a contractor estimate</span>
+      </summary>
+      <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"><strong className="font-semibold">Do not budget from these figures alone.</strong> They are what owners said they had already spent, on jobs of every size. They are not the price of your job. Use a contractor&apos;s bid for your budget.</p>
       <label className="mt-3 block text-sm">
         <div className={labelCls}>Survey area</div>
         <select className={selectCls} value={area} onChange={(e) => setPicked(e.target.value)}>
@@ -39,7 +43,7 @@ export default function SpendingReference({ location, labelCls, selectCls }: { l
         </tbody>
       </table>
       <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
-        What owners reported spending on each project in the two years before the 2023 survey. It covers small jobs and work they did themselves, is not updated for later prices and is not a quote. A full renovation can cost far more than the median. State and city figures rest on smaller samples; n/a means the figure is not published. Source: <a href={AHS_SOURCE.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{AHS_SOURCE.label}</a>.
+        Spending reported for the two years before the 2023 survey. It includes small jobs and work owners did themselves, and is not updated for later prices. A full renovation can cost far more than the median. State and city figures rest on smaller samples; n/a means the figure is not published. Source: <a href={AHS_SOURCE.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{AHS_SOURCE.label}</a>.
       </p>
     </details>
   );

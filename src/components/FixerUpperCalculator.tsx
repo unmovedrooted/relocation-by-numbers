@@ -31,12 +31,15 @@ import {
 import { BLANK_OWN_CASE, CashCard, DrawCard, ReadyCard, RentalCard, StressCard, reserveHint, type DrawFields, type OwnCaseFields } from "./FixerRiskCards";
 import { DRAW_DEFAULTS, RENTAL_DEFAULTS as RD, cashPlan, compareWithReady, customStress, drawSchedule, rentalAnalysis, rentalVerdict, stressTests, suggestedReserve } from "../lib/fixerRisk";
 import { CONDITIONS, EXTRA_ITEMS, estimateBySize, renovationOutcomes, type Condition, type ExtraKey } from "../lib/renovationEstimate";
+import InfoTip from "./calculator-form/InfoTip";
 
 function money(n: number | null, digits = 0) {
   if (n === null || !Number.isFinite(n)) return "n/a";
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
-const pct = (n: number | null, digits = 1) => (n === null || !Number.isFinite(n) ? "n/a" : `${(n * 100).toFixed(digits)}%`);
+/** A break-even or maximum offer price; null means even a free house would not get there. */
+const offerText = (n: number | null) => (n === null ? "No price works" : money(n));
+const pct = (n: number | null, digits = 1) =>(n === null || !Number.isFinite(n) ? "n/a" : `${(n * 100).toFixed(digits)}%`);
 const num = (v: string) => {
   const x = Number(v);
   return v.trim() !== "" && Number.isFinite(x) ? x : 0;
@@ -58,15 +61,6 @@ const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08
 const cardHead = "mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100";
 const smallButton =
   "inline-flex items-center justify-center rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
-
-function InfoTip({ text }: { text: string }) {
-  return (
-    <span className="group relative ml-1 inline-flex align-middle">
-      <span role="button" tabIndex={0} onClick={(e) => e.preventDefault()} aria-label="More info" className="relative cursor-help before:absolute before:-inset-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</span>
-      <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
-    </span>
-  );
-}
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -349,7 +343,7 @@ export default function FixerUpperCalculator() {
     { Metric: "Auction or buyer's premium", Value: money(result.premium) },
     ...(bySize && sizeEstimate ? [{ Metric: "Living area (square feet)", Value: sqft }, { Metric: "Contractor price per square foot", Value: money(num(perSqft), 2) }, { Metric: "Work outside the per-square-foot price", Value: money(sizeEstimate.extras) }] : []),
     { Metric: "Renovation with contingency", Value: money(result.renovation) },
-    ...outcomes.map((o) => ({ Metric: `${o.label}: renovation and ${profitFigure.toLowerCase()}`, Value: `${money(o.renovation)}, ${money(o.profit)}` })),
+    ...outcomes.map((o) => ({ Metric: `${o.label}: renovation and ${profitFigure.toLowerCase()}`, Value: `Renovation ${money(o.renovation)}, result ${money(o.profit)}` })),
     { Metric: `Holding costs (${input.months} months)`, Value: money(result.holding) },
     { Metric: "Financing costs (points and interest)", Value: money(result.financingCosts) },
     { Metric: "All-in cost", Value: money(result.allInCost) },
@@ -372,12 +366,12 @@ export default function FixerUpperCalculator() {
         ]),
     { Metric: "Cash to have, on plan (with reserve)", Value: money(cash.plan.total) },
     { Metric: "Cash to have, combined downside (with reserve)", Value: money(cash.downside.total) },
-    ...stressRows.map((r) => ({ Metric: `Scenario: ${r.label}`, Value: `${money(r.profit)} (${money(r.changeFromPlan)})` })),
+    ...stressRows.map((r) => ({ Metric: `Scenario: ${r.label}`, Value: `Result ${money(r.profit)}, change ${money(r.changeFromPlan)}` })),
     ...(schedule ? [{ Metric: "Peak cash while the work runs", Value: money(schedule.peak) }] : []),
     ...(ready ? [{ Metric: "Move-in-ready home total", Value: money(ready.readyTotal) }, { Metric: "Fixer-upper total to move in", Value: money(ready.fixerTotal) }] : []),
     ...(rental ? [{ Metric: "Rental cash flow a month", Value: money(rental.monthlyCashFlow) }, { Metric: "Cash left in the property", Value: money(rental.cashLeftIn) }, { Metric: "Break-even rent", Value: money(rental.breakEvenRent) }] : []),
-    { Metric: "Break-even purchase price", Value: money(result.breakEvenPrice) },
-    { Metric: `Maximum offer for a ${input.targetProfitPct}% target`, Value: money(result.maxOffer) },
+    { Metric: "Break-even purchase price", Value: offerText(result.breakEvenPrice) },
+    { Metric: `Maximum offer for a ${input.targetProfitPct}% target`, Value: offerText(result.maxOffer) },
     { Metric: "70% rule of thumb", Value: money(result.seventyPercentRule) },
     { Metric: "Verdict", Value: answer.text },
   ];
@@ -402,7 +396,7 @@ export default function FixerUpperCalculator() {
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { step?: string; tip?: string; placeholder?: string; disabled?: boolean }) => (
     <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
-      <input className={inputCls} type="number" inputMode="decimal" min="0" step={opts?.step ?? "any"} value={value} disabled={opts?.disabled} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
+      <input className={inputCls} aria-label={label} type="number" inputMode="decimal" min="0" step={opts?.step ?? "any"} value={value} disabled={opts?.disabled} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
   );
 
@@ -415,7 +409,7 @@ export default function FixerUpperCalculator() {
   return (
     <div className="text-slate-900 dark:text-slate-100">
       <div className="lg:hidden">
-        <MobileResultBar targetId="fixer-results" summary={inputsReady ? rental ? `Cash flow ${money(rental.monthlyCashFlow)} a month` : `${profitLabel}: ${money(result.profit)}, max offer ${money(result.maxOffer)}` : null} />
+        <MobileResultBar targetId="fixer-results" summary={inputsReady ? rental ? `Cash flow ${money(rental.monthlyCashFlow)} a month` : `${profitLabel}: ${money(result.profit)}, ${result.maxOffer === null ? "no price reaches your target" : `max offer ${money(result.maxOffer)}`}` : null} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* INPUTS */}
@@ -431,7 +425,7 @@ export default function FixerUpperCalculator() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm sm:col-span-2">
                 <div className={labelHeadCls}>Where is the property?<InfoTip text="Works for a home anywhere in the U.S. Choosing a place offers a typical property tax figure, and fills in transfer taxes where the calculator has them built in (New York City)." /></div>
-                <select className={inputCls} value={location} onChange={(e) => setLocation(e.target.value)}>
+                <select className={inputCls} aria-label="Where is the property?" value={location} onChange={(e) => setLocation(e.target.value)}>
                   <option value="">Anywhere in the U.S. (choose your state)</option>
                   {STATES.flatMap((s) => [
                     <option key={s.code} value={s.code}>{s.code === "ny" ? "New York (outside New York City)" : s.name}</option>,
@@ -608,8 +602,9 @@ export default function FixerUpperCalculator() {
             <div className={cardHead}>Your cash</div>
             <div className="grid gap-3 sm:grid-cols-2">
               {field("Cash you have for this ($)", savings, setSavings, { placeholder: "Optional", tip: "Stays on this page: it is not added to the link you share." })}
-              {field("Project emergency reserve ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "Kept aside for this project, for surprises beyond the contingency. It is not your household emergency fund. Leave blank to use six months of carrying costs and loan payments." })}
+              {field("Project emergency reserve ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "For surprises beyond the contingency. Leave blank to use six months of carrying costs and loan payments." })}
             </div>
+            <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-400"><strong className="font-semibold text-slate-900 dark:text-slate-100">Keep your household emergency fund out of this.</strong> Enter only cash you can put into the project. The project reserve is added on top of the project&apos;s cost, and is not money for your own living expenses.</p>
           </div>
         </div>
 
@@ -628,8 +623,8 @@ export default function FixerUpperCalculator() {
                   {[
                     ["All-in cost", money(result.allInCost)],
                     rental ? ["Cash flow a month", money(rental.monthlyCashFlow)] : [profitLabel, money(result.profit)],
-                    rental ? ["Cash left in", money(Math.max(0, rental.cashLeftIn))] : ["Break-even price", money(result.breakEvenPrice)],
-                    [`Max offer (${input.targetProfitPct}% target)`, money(result.maxOffer)],
+                    rental ? ["Cash left in", money(Math.max(0, rental.cashLeftIn))] : ["Break-even price", offerText(result.breakEvenPrice)],
+                    [`Max offer (${input.targetProfitPct}% target)`, offerText(result.maxOffer)],
                   ].map(([k, v]) => (
                     <div key={k}>
                       <dt className="text-xs opacity-80">{k}</dt>
@@ -653,7 +648,7 @@ export default function FixerUpperCalculator() {
                     {([
                       ["Renovation", (o) => money(o.renovation), () => ""],
                       [selling ? "Profit or loss" : "Value less cost", (o) => money(o.profit), (o) => (o.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")],
-                      ["Max offer", (o) => money(o.maxOffer), () => ""],
+                      ["Max offer", (o) => (o.maxOffer === null ? "None" : money(o.maxOffer)), () => ""],
                     ] as [string, (o: (typeof outcomes)[number]) => string, (o: (typeof outcomes)[number]) => string][]).map(([label, value, tone]) => (
                       <tr key={label} className="border-t border-slate-100 dark:border-slate-800">
                         <th scope="row" className="py-1.5 pr-1 text-left font-medium">{label}</th>
@@ -721,12 +716,12 @@ export default function FixerUpperCalculator() {
                 <div className={cardHead}>What should you pay?</div>
                 <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
                   <Row label="Your price" value={money(input.purchasePrice)} />
-                  <Row label="Break-even purchase price" value={money(result.breakEvenPrice)} />
-                  <Row label={`Maximum offer for a ${input.targetProfitPct}% ${selling ? "profit" : "cushion"}`} value={money(result.maxOffer)} />
+                  <Row label="Break-even purchase price" value={offerText(result.breakEvenPrice)} />
+                  <Row label={`Maximum offer for a ${input.targetProfitPct}% ${selling ? "profit" : "cushion"}`} value={offerText(result.maxOffer)} />
                   <Row label="70% rule of thumb" value={money(result.seventyPercentRule > 0 ? result.seventyPercentRule : null)} />
                 </div>
                 <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                  The 70% rule is a rule of thumb: 70% of the after-repair value, minus the renovation with contingency. It ignores your actual closing, holding, financing and selling costs, so treat it as a quick comparison, not an answer. &quot;n/a&quot; means no price works.
+                  The 70% rule is a rule of thumb: 70% of the after-repair value, minus the renovation with contingency. It ignores your actual closing, holding, financing and selling costs, so treat it as a quick comparison, not an answer. &quot;No price works&quot; means the other costs are already too high even if the home were free. &quot;n/a&quot; for the 70% rule means the renovation alone uses up that 70%.
                 </p>
               </div>
 

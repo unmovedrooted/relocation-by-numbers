@@ -288,8 +288,11 @@ function extraLocalTax(state: StateCode, cityId: string | undefined, ctx: WageCo
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
+/** Far above any real wage. It keeps a mistyped or hostile figure inside the range the state modules accept, instead of throwing. */
+export const MAX_GROSS_WAGES = 100_000_000_000;
+
 function compute(opts: TaxOpts): TaxBreakdown {
-  const gross = Math.max(0, Number(opts.grossAnnual) || 0);
+  const gross = Math.min(MAX_GROSS_WAGES, Math.max(0, Number(opts.grossAnnual) || 0));
   const k401Pct = clamp(Number(opts.k401Pct) || 0, 0, 60);
   const hasDollarOverride = typeof opts.k401Dollar === "number" && Number.isFinite(opts.k401Dollar);
   const k401 = hasDollarOverride

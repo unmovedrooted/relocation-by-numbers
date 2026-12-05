@@ -85,6 +85,13 @@ export const LE_ROWS = [
 
 export type LeKey = (typeof LE_ROWS)[number]["key"];
 
+/** Two lenders' "paid in 5 years" figures. cheaper is null when they match; the result is null until both are entered. */
+export function compareFiveYears(first: number | null, second: number | null): { cheaper: 0 | 1 | null; gap: number } | null {
+  if (first === null || second === null || !Number.isFinite(first) || !Number.isFinite(second)) return null;
+  const gap = Math.abs(first - second);
+  return { cheaper: gap < 1 ? null : first < second ? 0 : 1, gap };
+}
+
 /** Our estimate arranged the way a Loan Estimate adds it up. We do not estimate the 5-year figure. */
 export function asLoanEstimate(r: ClosingResult): Record<LeKey, number | null> {
   return {

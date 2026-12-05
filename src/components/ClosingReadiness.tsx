@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LE_ROWS, asLoanEstimate, downPaymentRows, readiness, type LeKey, type ReadinessBand } from "../lib/closingReadiness";
+import { LE_ROWS, asLoanEstimate, compareFiveYears, downPaymentRows, readiness, type LeKey, type ReadinessBand } from "../lib/closingReadiness";
 import type { ClosingInputs, ClosingResult } from "../lib/closingCosts";
 import { PLAN_STORAGE_KEY, parsePlan } from "../lib/relocationPlan";
 
@@ -141,7 +141,7 @@ export function LoanEstimateCheck({ result }: { result: ClosingResult }) {
   const set = (n: number, key: LeKey, value: string) => setOffers((o) => o.map((x, i) => (i === n ? { ...x, [key]: value } : x)) as [Offer, Offer]);
   const name = (n: number) => (two ? `Lender ${n + 1}` : "Loan Estimate");
   const fives = offers.map((o) => optional(o.fiveYears));
-  const cheaper = two && fives[0] !== null && fives[1] !== null && fives[0] !== fives[1] ? (fives[0] < fives[1] ? 0 : 1) : null;
+  const five = two ? compareFiveYears(fives[0], fives[1]) : null;
   return (
     <details className={cardCls}>
       <summary className={summaryCls}>Check it against your Loan Estimate</summary>
@@ -174,8 +174,15 @@ export function LoanEstimateCheck({ result }: { result: ClosingResult }) {
         })}
       </div>
       <button type="button" onClick={() => setTwo((t) => !t)} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">{two ? "Remove the second lender" : "Compare a second lender"}</button>
-      {cheaper !== null && <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100" aria-live="polite">Lender {cheaper + 1} costs {money(Math.abs(fives[0]! - fives[1]!))} less over 5 years, by the forms&apos; own figure.</p>}
-      <p className={`mt-3 ${noteCls}`}>A gap is a question for the lender, not proof either figure is wrong: our estimate may include an inspection or other items a lender leaves off. Compare lenders only on the same loan type, amount and rate lock. The owner&apos;s title policy appears on page 2 under Other, marked optional.</p>
+      <div aria-live="polite">
+        {five && (
+          <div className="mt-3 space-y-1">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{five.cheaper === null ? "Both forms show the same amount paid in 5 years." : `Lender ${five.cheaper + 1}'s form shows ${money(five.gap)} less paid in 5 years.`}</p>
+            <p className="text-xs leading-5 text-amber-700 dark:text-amber-300">This is a fair comparison only if both have the same loan type, amount, term and rate lock. Check page 1 of each. The figure includes principal, so also compare the principal paid off shown with it on page 3.</p>
+          </div>
+        )}
+      </div>
+      <p className={`mt-3 ${noteCls}`}>A gap is a question for the lender, not proof either figure is wrong: our estimate may include an inspection or other items a lender leaves off. The owner&apos;s title policy appears on page 2 under Other, marked optional.</p>
     </details>
   );
 }

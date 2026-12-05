@@ -96,7 +96,7 @@ export function planTotals(plan: Plan): PlanTotals {
   const home = plan.closing?.cashNeeded !== undefined ? "closing" : plan.fixer?.cashNeeded !== undefined ? "fixer" : null;
   const parts: { label: string; amount: number }[] = [];
   if (plan.move?.cashNeeded !== undefined) parts.push({ label: "Cash for the move", amount: plan.move.cashNeeded });
-  if (home) parts.push({ label: home === "closing" ? "Cash to buy the home" : "Cash for the fixer-upper", amount: plan[home]!.cashNeeded! });
+  if (home) parts.push({ label: home === "closing" ? "Cash still to bring for the home" : "Cash for the fixer-upper, with its project reserve", amount: plan[home]!.cashNeeded! });
   const cashNeeded = parts.reduce((s, p) => s + p.amount, 0);
   const cashIn = plan.job?.cashIn ?? 0;
   if (cashIn > 0) parts.push({ label: "Signing bonus and relocation money, after tax", amount: -cashIn });

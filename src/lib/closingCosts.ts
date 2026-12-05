@@ -1,4 +1,5 @@
 import { governmentCity, governmentState } from "./governmentData";
+import { LIMITS, capped } from "./inputLimits";
 import { STATES, type StateCode } from "./states";
 import { LOCAL_RATES, addTransferTaxes, perUnit } from "./transferTaxRules";
 
@@ -242,7 +243,10 @@ export type ClosingInputs = {
   lenderCredit?: number;
   /** Months of homeowners insurance a lender collects into escrow, on top of the first year. */
   insuranceMonths?: number;
-  /** Dollar quotes for title work. Entering either one replaces the percentage estimate. */
+  /**
+   * Dollar quotes for title work. A quote for the search, settlement and lender's policy replaces the percentage estimate; with
+   * only an owner's policy quoted, the percentage estimate still stands for the rest.
+   */
   titleLender?: number;
   titleOwner?: number;
   /** Fees a builder or developer charges the buyer of a new home. */
@@ -327,7 +331,22 @@ export function propertyTaxPct(place: string): number | null {
   return state ? governmentState(state)?.census?.propertyTaxRatePct ?? null : null;
 }
 
-export function closingCosts(i: ClosingInputs): ClosingResult {
+function bounded(i: ClosingInputs): ClosingInputs {
+  const money = <T extends number | undefined>(v: T) => capped(v, LIMITS.amount);
+  const rate = <T extends number | undefined>(v: T) => capped(v, LIMITS.ratePct);
+  return {
+    ...i, price: money(i.price), loan: money(i.loan), lenderFees: money(i.lenderFees), recording: money(i.recording), attorney: money(i.attorney),
+    inspection: money(i.inspection), otherFees: money(i.otherFees), insuranceYear: money(i.insuranceYear), hoaFees: money(i.hoaFees),
+    proration: money(i.proration), earnestMoney: money(i.earnestMoney), paidBeforeClosing: money(i.paidBeforeClosing), sellerCredit: money(i.sellerCredit),
+    lenderCredit: money(i.lenderCredit), titleLender: money(i.titleLender), titleOwner: money(i.titleOwner), builderFees: money(i.builderFees),
+    localPct: rate(i.localPct), customTransferPct: rate(i.customTransferPct), originationPct: rate(i.originationPct), titlePct: rate(i.titlePct),
+    pointsPct: rate(i.pointsPct), ratePct: rate(i.ratePct), commissionPct: rate(i.commissionPct), taxMonths: capped(i.taxMonths, LIMITS.years),
+    insuranceMonths: capped(i.insuranceMonths, LIMITS.years),
+  };
+}
+
+export function closingCosts(entered: ClosingInputs): ClosingResult {
+  const i = bounded(entered);
   const price = nn(i.price);
   const loan = nn(i.loan);
   const buying = i.role === "buyer";
@@ -360,7 +379,9 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
     add("HOA, condo or co-op fees", nn(i.hoaFees ?? 0), "fee");
     if (i.titleLender === undefined && i.titleOwner === undefined) add("Title insurance and settlement", (price * nn(i.titlePct)) / 100, "fee");
     else {
-      add("Title search, settlement and lender's policy", nn(i.titleLender ?? 0), "fee");
+      // An owner's quote on its own says nothing about the search, settlement and lender's policy, so their estimate stays.
+      if (i.titleLender === undefined) add("Title search, settlement and lender's policy (estimate)", (price * nn(i.titlePct)) / 100, "fee");
+      else add("Title search, settlement and lender's policy", nn(i.titleLender), "fee");
       add("Owner's title insurance (optional)", nn(i.titleOwner ?? 0), "fee");
     }
     add("Builder or developer fees", nn(i.builderFees ?? 0), "fee");

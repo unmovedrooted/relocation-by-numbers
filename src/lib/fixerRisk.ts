@@ -1,4 +1,5 @@
-import { analyze, loanFactors, type FixerInputs } from "./fixerUpper";
+import { analyze, bounded, loanFactors, type FixerInputs } from "./fixerUpper";
+import { LIMITS, capped } from "./inputLimits";
 
 /**
  * What can go wrong with a fixer-upper, what it takes in cash, and how it compares with buying a finished home or renting it out.
@@ -44,7 +45,8 @@ export function stressTests(i: FixerInputs): StressRow[] {
 /** Months of carrying costs suggested as an emergency reserve: a planning figure, not a rule. */
 export const RESERVE_MONTHS = 6;
 
-export function suggestedReserve(i: FixerInputs): number {
+export function suggestedReserve(entered: FixerInputs): number {
+  const i = bounded(entered);
   const monthly = nn(i.taxMonthly) + nn(i.insuranceMonthly) + nn(i.utilitiesMonthly) + nn(i.tempHousingMonthly ?? 0);
   // The first month's loan payment per dollar: interest alone, or interest and principal when the loan is being repaid.
   const first = loanFactors(i.ratePct, 1, i.interestOnly, i.termYears);
@@ -80,8 +82,11 @@ export type ReadyComparison = Readonly<{
  * What it takes to get into a home you can live in. Tax, insurance and utilities are left out of both sides because they are paid on
  * either home; rent paid elsewhere while the work runs counts against the fixer-upper, as do its loan points and interest.
  */
-export function compareWithReady(i: FixerInputs, readyPrice: number, readyClosingPct: number): ReadyComparison | null {
+export function compareWithReady(entered: FixerInputs, readyPrice: number, readyClosingPct: number): ReadyComparison | null {
   if (nn(readyPrice) === 0) return null;
+  const i = bounded(entered);
+  readyPrice = capped(readyPrice, LIMITS.amount);
+  readyClosingPct = capped(readyClosingPct, LIMITS.pct);
   const total = (inputs: FixerInputs) => {
     const r = analyze(inputs);
     return nn(inputs.purchasePrice) + r.closing + r.premium + r.renovation + r.financingCosts + nn(inputs.months) * nn(inputs.tempHousingMonthly ?? 0);
@@ -154,7 +159,13 @@ export function rentalVerdict(rental: RentalResult, surplus: number): { tone: "g
 }
 
 /** null until a rent is entered: an unknown rent is not zero rent. */
-export function rentalAnalysis(i: FixerInputs, t: RentalInputs): RentalResult | null {
+export function rentalAnalysis(entered: FixerInputs, terms: RentalInputs): RentalResult | null {
+  const i = bounded(entered);
+  const t: RentalInputs = {
+    ...terms, rentMonthly: capped(terms.rentMonthly, LIMITS.amount), otherMonthly: capped(terms.otherMonthly, LIMITS.amount),
+    managementPct: capped(terms.managementPct, LIMITS.pct), maintenancePct: capped(terms.maintenancePct, LIMITS.pct),
+    refiRatePct: capped(terms.refiRatePct, LIMITS.ratePct), refiTermYears: capped(terms.refiTermYears, LIMITS.years), refiCostPct: capped(terms.refiCostPct, LIMITS.pct),
+  };
   const rent = nn(t.rentMonthly);
   if (rent === 0) return null;
   const vacancy = Math.min(100, nn(t.vacancyPct)) / 100;
@@ -216,7 +227,8 @@ export type DrawSchedule = Readonly<{ months: readonly DrawMonth[]; peak: number
  * a deposit, then equal payments over the construction months. Carrying costs and loan payments are spread evenly over the holding
  * period; interest is the same total as in the main result, which charges it on the whole loan. null when no renovation is financed.
  */
-export function drawSchedule(i: FixerInputs, t: DrawTerms): DrawSchedule | null {
+export function drawSchedule(entered: FixerInputs, t: DrawTerms): DrawSchedule | null {
+  const i = bounded(entered);
   const r = analyze(i);
   if (i.financing !== "loan" || !i.financeRenovation || r.renovation <= 0 || r.loanAmount <= 0) return null;
   const share = Math.min(100, nn(i.loanToCostPct)) / 100;

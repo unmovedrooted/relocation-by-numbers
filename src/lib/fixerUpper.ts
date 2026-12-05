@@ -11,6 +11,8 @@
  *   purchase price  = (required all-in - fixed) / slope
  */
 
+import { LIMITS, capped } from "./inputLimits";
+
 export type ClosingMode = "usd" | "pct";
 export type Financing = "cash" | "loan";
 /** "keep" is living in the home; "rent" holds it as a rental. Neither has selling costs. */
@@ -113,6 +115,19 @@ export function nycTransferTaxRate(salePrice: number): number {
 
 const nn = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 
+/** The inputs with anything absurd held at the limits. */
+export function bounded(i: FixerInputs): FixerInputs {
+  const money = <T extends number | undefined>(v: T) => capped(v, LIMITS.amount);
+  const pct = (v: number) => capped(v, LIMITS.pct);
+  return {
+    ...i, purchasePrice: money(i.purchasePrice), closingValue: i.closingMode === "usd" ? money(i.closingValue) : pct(i.closingValue), premiumPct: pct(i.premiumPct),
+    renovationBudget: money(i.renovationBudget), contingencyPct: pct(i.contingencyPct), months: capped(i.months, LIMITS.months), taxMonthly: money(i.taxMonthly),
+    insuranceMonthly: money(i.insuranceMonthly), utilitiesMonthly: money(i.utilitiesMonthly), tempHousingMonthly: money(i.tempHousingMonthly),
+    ratePct: capped(i.ratePct, LIMITS.ratePct), pointsPct: pct(i.pointsPct), termYears: capped(i.termYears, LIMITS.years), arv: money(i.arv),
+    brokerPct: pct(i.brokerPct), customTransferPct: pct(i.customTransferPct), targetProfitPct: pct(i.targetProfitPct),
+  };
+}
+
 export function transferTaxRate(i: Pick<FixerInputs, "transferPreset" | "customTransferPct">, salePrice: number): number {
   return i.transferPreset === "nyc" ? nycTransferTaxRate(salePrice) : nn(i.customTransferPct) / 100;
 }
@@ -150,7 +165,8 @@ type Linear = {
 };
 
 /** `overrunPct` adds that share of the planned renovation (budget plus contingency) on top, paid in cash and not financed. */
-function costLine(i: FixerInputs, overrunPct = 0): Linear {
+function costLine(entered: FixerInputs, overrunPct = 0): Linear {
+  const i = bounded(entered);
   const planned = nn(i.renovationBudget) * (1 + nn(i.contingencyPct) / 100);
   const overrun = planned * (nn(overrunPct) / 100);
   const holding = nn(i.months) * (nn(i.taxMonthly) + nn(i.insuranceMonthly) + nn(i.utilitiesMonthly) + nn(i.tempHousingMonthly ?? 0));
@@ -177,7 +193,8 @@ function costLine(i: FixerInputs, overrunPct = 0): Linear {
 export type SaleSide = Readonly<{ sellingCosts: number; transferTax: number; brokerFee: number; netProceeds: number }>;
 
 /** What the finished home brings in. In "keep" mode nothing is sold, so there are no selling costs and the value is the ARV. */
-export function saleSide(i: FixerInputs): SaleSide {
+export function saleSide(entered: FixerInputs): SaleSide {
+  const i = bounded(entered);
   const arv = nn(i.arv);
   if (i.strategy !== "sell") return { sellingCosts: 0, transferTax: 0, brokerFee: 0, netProceeds: arv };
   const brokerFee = arv * (nn(i.brokerPct) / 100);
@@ -190,6 +207,7 @@ export function saleSide(i: FixerInputs): SaleSide {
  * null when no price works: the other costs alone are already too high.
  */
 export function priceForTarget(i: FixerInputs, targetPct: number, overrunPct = 0): number | null {
+  targetPct = capped(targetPct, LIMITS.pct);
   const line = costLine(i, overrunPct);
   const requiredAllIn = saleSide(i).netProceeds / (1 + nn(targetPct) / 100);
   const price = (requiredAllIn - line.fixed) / line.slope;
@@ -230,7 +248,8 @@ export type FixerResult = Readonly<{
   seventyPercentRule: number;
 }>;
 
-export function analyze(i: FixerInputs, overrunPct = 0): FixerResult {
+export function analyze(entered: FixerInputs, overrunPct = 0): FixerResult {
+  const i = bounded(entered);
   const line = costLine(i, overrunPct);
   const price = nn(i.purchasePrice);
   const closing = i.closingMode === "usd" ? nn(i.closingValue) : (price * nn(i.closingValue)) / 100;
@@ -248,7 +267,9 @@ export function analyze(i: FixerInputs, overrunPct = 0): FixerResult {
   const roi = allInCost > 0 ? profit / allInCost : null;
   // With less than a month of holding time a yearly rate has no meaning.
   const months = nn(i.months);
-  const annualizedRoi = roi === null || months < 1 ? null : roi <= -1 ? -1 : Math.pow(1 + roi, 12 / months) - 1;
+  const yearly = roi === null || months < 1 ? null : roi <= -1 ? -1 : Math.pow(1 + roi, 12 / months) - 1;
+  // A yearly rate in the millions of percent says nothing.
+  const annualizedRoi = yearly !== null && yearly > 10_000 ? null : yearly;
   const arv = nn(i.arv);
   return {
     closing,

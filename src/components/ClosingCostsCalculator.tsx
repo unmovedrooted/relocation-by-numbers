@@ -18,6 +18,7 @@ import { BLANK_DEAL, CashToClose, DealCard, type DealFields } from "./ClosingExt
 import { BLANK_READY, DownPaymentTable, LoanEstimateCheck, ReadinessCard, monthsText, readinessOf, type ReadyFields } from "./ClosingReadiness";
 import { STATES } from "../lib/states";
 import { HOMEOWNER_QUESTIONS, LOCAL_RATES, NO_TAX_NOTES, startingBuyerShare } from "../lib/transferTaxRules";
+import InfoTip from "./calculator-form/InfoTip";
 import {
   EXTRA_PLACES,
   FEE_DEFAULTS as F,
@@ -58,15 +59,6 @@ const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08
 const cardHead = "mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100";
 const smallButton =
   "inline-flex items-center justify-center rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
-
-function InfoTip({ text }: { text: string }) {
-  return (
-    <span className="group relative ml-1 inline-flex align-middle">
-      <span role="button" tabIndex={0} onClick={(e) => e.preventDefault()} aria-label="More info" className="relative cursor-help before:absolute before:-inset-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</span>
-      <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
-    </span>
-  );
-}
 
 const PLACE_OPTIONS = [
   ...STATES.map((s) => ({ value: s.code as string, label: s.name, state: s.code as string })),
@@ -308,7 +300,7 @@ export default function ClosingCostsCalculator() {
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => (
     <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
-      <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
+      <input className={inputCls} aria-label={label} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
   );
 
@@ -346,14 +338,14 @@ export default function ClosingCostsCalculator() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm sm:col-span-2">
                 <div className={labelHeadCls}>Where is the home?<InfoTip text="Works for any state. Transfer taxes are filled in where they have been checked against an official source; elsewhere you enter your rate. Some counties and cities have their own entry." /></div>
-                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom(""); setLocal(""); setHomeowner(true); setPropertyType("house"); }}>
+                <select className={inputCls} aria-label="Where is the home?" value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom(""); setLocal(""); setHomeowner(true); setPropertyType("house"); }}>
                   <option value="">Choose a state or city</option>
                   {PLACE_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </select>
               </label>
               <label className="text-sm sm:col-span-2">
                 <div className={labelHeadCls}>Type of home<InfoTip text="A co-op is a purchase of shares, so no title insurance or tax escrow is assumed. In New York the type also changes the mortgage recording tax." /></div>
-                <select className={inputCls} value={propertyType} onChange={(e) => { setPropertyType(e.target.value as PropertyType); setTitle(""); }}>
+                <select className={inputCls} aria-label="Type of home" value={propertyType} onChange={(e) => { setPropertyType(e.target.value as PropertyType); setTitle(""); }}>
                   {(Object.keys(TYPE_LABELS) as PropertyType[]).map((t) => <option key={t} value={t}>{isNy && t === "house" ? "One- or two-family house" : TYPE_LABELS[t]}</option>)}
                 </select>
               </label>
@@ -367,7 +359,7 @@ export default function ClosingCostsCalculator() {
                 <>
                   <label className="text-sm">
                     <div className={labelHeadCls}>Year of closing<InfoTip text="Washington raises its excise tax price thresholds for sales from January 1, 2027." /></div>
-                    <select className={inputCls} value={year} onChange={(e) => setYear(e.target.value)}><option value="2026">2026</option><option value="2027">2027 or later</option></select>
+                    <select className={inputCls} aria-label="Year of closing" value={year} onChange={(e) => setYear(e.target.value)}><option value="2026">2026</option><option value="2027">2027 or later</option></select>
                   </label>
                 </>
               )}
@@ -420,7 +412,7 @@ export default function ClosingCostsCalculator() {
                   {field("Underwriting, appraisal and credit ($)", lenderFees, setLenderFees)}
                 </>
               ) : field("Real estate commission (%)", commission, setCommission, { tip: "Commissions are negotiable. Enter 0 if you are not using an agent." })}
-              {!titleQuoted && field(buying ? "Title insurance and settlement (% of price)" : "Title and settlement (% of price)", title, setTitle, { placeholder: `${titleDefault}` })}
+              {(!buying || titleLender === "") && field(!buying ? "Title and settlement (% of price)" : titleQuoted ? "Title search, settlement and lender's policy (% of price)" : "Title insurance and settlement (% of price)", title, setTitle, { placeholder: `${titleDefault}` })}
               {field("Recording fees ($)", recording, setRecording)}
               {field("Attorney ($)", attorney, setAttorney, { placeholder: `${attorneyDefault}`, tip: "In some places an attorney commonly handles closings. Enter 0 if you will not use one." })}
               {buying && field("Inspection ($)", inspection, setInspection)}
@@ -435,8 +427,9 @@ export default function ClosingCostsCalculator() {
                   {field("Title search, settlement and lender's policy ($)", titleLender, setTitleLender, { placeholder: "From your quote" })}
                   {field("Owner's title policy, optional ($)", titleOwner, setTitleOwner, { placeholder: "From your quote", tip: "Protects you, not the lender. A Loan Estimate marks it optional." })}
                 </div>
-                <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">Entering either figure replaces the percentage estimate.</p>
-                {titleQuoted && (titleLender === "" || titleOwner === "") && <p className="mt-1 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">{titleLender === "" ? "The search, settlement and lender's policy" : "The owner's policy"} is now counted as nothing. Enter it, or 0 if it does not apply.</p>}
+                <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">A quote for the search, settlement and lender&apos;s policy replaces the percentage estimate.</p>
+                {titleQuoted && titleLender === "" && <p className="mt-1 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">With only the owner&apos;s policy quoted, the search, settlement and lender&apos;s policy are still estimated at {input.titlePct}% of the price. That rate was meant to cover all title work, so the total may run high until you add their quote.</p>}
+                {titleQuoted && titleOwner === "" && <p className="mt-1 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">The owner&apos;s policy is not counted. Enter its price, or 0 if you are not buying one.</p>}
               </Disclosure>
             )}
           </Disclosure>
@@ -489,12 +482,14 @@ export default function ClosingCostsCalculator() {
 
               {buying && (
                 <AddToPlan entry={() => ({
-                  key: "closing", headline: answer, cashNeeded: result.cash,
+                  // Money already paid has left your savings, so the plan counts only what is still to be brought.
+                  key: "closing", headline: answer, cashNeeded: Math.max(0, result.cashToClose),
                   figures: [
                     { label: "Location", value: name },
                     { label: "Price", value: money(input.price) },
                     { label: "Closing costs", value: `${money(result.total)}${missingTax ? ", without transfer taxes" : ""}` },
                     { label: "All cash the purchase takes", value: money(result.cash) },
+                    ...(result.earnestMoney + result.paidEarly > 0 ? [{ label: "Still to bring to closing", value: money(result.cashToClose) }] : []),
                     ...(left ? [{ label: "Savings left after closing and moving in", value: money(left.remaining) }] : []),
                   ],
                 })} />
@@ -505,7 +500,7 @@ export default function ClosingCostsCalculator() {
                 items={[
                   { label: "Price", value: money(input.price), source: sourceFor(price, DEFAULTS.price, "sample") },
                   { label: buying ? "Loan" : "Payoff", value: money(buying ? num(loan) : num(payoff)), source: sourceFor(buying ? loan : payoff, buying ? DEFAULTS.loanBuyer : DEFAULTS.loanSeller, "sample") },
-                  titleQuoted ? { label: "Title insurance and settlement", value: money(num(titleLender) + num(titleOwner)), source: "yours" as const } : { label: "Title insurance and settlement", value: `${input.titlePct}% of price`, source: title === "" ? "planning" as const : "yours" as const },
+                  titleQuoted ? { label: "Title insurance and settlement", value: titleLender === "" ? `${money(num(titleOwner))} owner's quote, plus ${input.titlePct}% of price for the rest` : money(num(titleLender) + num(titleOwner)), source: titleLender === "" && title === "" ? "planning" as const : "yours" as const } : { label: "Title insurance and settlement", value: `${input.titlePct}% of price`, source: title === "" ? "planning" as const : "yours" as const },
                   ...(buying && !coop && num(loan) > 0 ? [{ label: "Escrow collected at closing", value: `${taxMonths || 0} months of tax, ${insuranceMonths || 0} of insurance`, source: sourceFor(insuranceMonths, String(F.insuranceMonths), "planning") }] : []),
                   { label: "Attorney", value: money(input.attorney), source: attorney === "" ? "planning" : "yours" },
                   ...(buying ? [{ label: "Property tax rate", value: `${propertyTaxPct(place)?.toFixed(2) ?? "n/a"}% a year`, source: "city" as const, note: "Census median." }] : [{ label: "Commission", value: `${commission}%`, source: sourceFor(commission, String(F.commissionPct), "planning") }]),

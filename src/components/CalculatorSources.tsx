@@ -54,7 +54,7 @@ export default function CalculatorSources({ path, tone = "light", info: given, f
       {info.sources.length > 0 && (info.sources.length > LONG_LIST ? (
         // A long list stays one tap away, so it does not bury the notes and limits below it.
         <details className="mt-3">
-          <summary className={`cursor-pointer font-medium ${heading}`}>Sources ({info.sources.length})</summary>
+          <summary className={`cursor-pointer py-0.5 font-medium ${heading}`}>Sources ({info.sources.length})</summary>
           {sourceList}
         </details>
       ) : (

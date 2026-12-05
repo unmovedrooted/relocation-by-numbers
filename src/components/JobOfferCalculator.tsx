@@ -21,6 +21,7 @@ import { SHORTLIST_LIMIT, SHORTLIST_STORAGE_KEY, parseShortlist, sameOffer, type
 import type { FilingStatus } from "../lib/tax";
 import { TAX_YEAR } from "../lib/taxYear2026";
 import { DEFAULT_OFFER as D, evaluateOffer, scaledOtherSpending, typicalRent, type Job, type OfferInputs } from "../lib/jobOffer";
+import InfoTip from "./calculator-form/InfoTip";
 
 function money(n: number | null) {
   if (n === null || !Number.isFinite(n)) return "n/a";
@@ -48,15 +49,6 @@ const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08
 const cardHead = "mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100";
 const smallButton =
   "inline-flex items-center justify-center rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
-
-function InfoTip({ text }: { text: string }) {
-  return (
-    <span className="group relative ml-1 inline-flex align-middle">
-      <span role="button" tabIndex={0} onClick={(e) => e.preventDefault()} aria-label="More info" className="relative cursor-help before:absolute before:-inset-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</span>
-      <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
-    </span>
-  );
-}
 
 type JobFields = { city: string; salary: string; bonus: string; contrib: string; rate: string; cap: string; premium: string; housing: string } & AdvancedFields;
 const fieldsFor = (j: Job): JobFields => ({ city: j.cityId, salary: String(j.salary), bonus: String(j.bonus), contrib: String(j.contribPct), rate: String(j.matchRatePct), cap: String(j.matchCapPct), premium: String(j.premiumMonthly), housing: "", ...BLANK_ADVANCED });
@@ -222,7 +214,7 @@ export default function JobOfferCalculator() {
 
   const exportRows: CsvRow[] = [
     { Metric: "Current job", Value: name(input.current) }, { Metric: "Offer", Value: name(input.offer) },
-    ...rows.map(([label, a, b]) => ({ Metric: label, Value: `${money(a)} now, ${money(b)} offer` })),
+    ...rows.map(([label, a, b]) => ({ Metric: label, Value: `Now ${money(a)}, offer ${money(b)}` })),
     { Metric: "Signing bonus after tax", Value: money(result.oneTimes.signing) },
     { Metric: "Relocation package after tax", Value: money(result.oneTimes.relocation) },
     { Metric: "Moving cost", Value: money(result.movingCost) },
@@ -232,9 +224,9 @@ export default function JobOfferCalculator() {
     { Metric: "Break-even offer salary, same spending money", Value: money(result.spendableBreakEven) },
     { Metric: "Difference in money to spend, a year", Value: signed(result.spendableDifference) },
     { Metric: "Difference in retirement and health savings, a year", Value: signed(result.savingsDifference) },
-    ...result.horizons.map((h) => ({ Metric: `Ahead after ${h.years} years (total, to spend)`, Value: `${signed(h.total)}, ${signed(h.spendable)}` })),
+    ...result.horizons.map((h) => ({ Metric: `Ahead after ${h.years} ${h.years === 1 ? "year" : "years"}`, Value: `Total ${signed(h.total)}, to spend ${signed(h.spendable)}` })),
     { Metric: `Repayment if you leave after ${input.leaveAfterMonths} months`, Value: money(result.clawback.repay) },
-    ...(ready ? stressTest(input, stressSettings(stress)).slice(1).map((r) => ({ Metric: `Stress test: ${r.label} (total a year, first year)`, Value: `${signedMoney(r.yearly)}, ${signedMoney(r.firstYear)}` })) : []),
+    ...(ready ? stressTest(input, stressSettings(stress)).slice(1).map((r) => ({ Metric: `Stress test: ${r.label}`, Value: `Total a year ${signedMoney(r.yearly)}, first year ${signedMoney(r.firstYear)}` })) : []),
   ];
   const handleExportCsv = () => downloadCsv("job-offer", exportRows);
   const handleExportPdf = () => downloadPdfReport({ filename: "job-offer", title: "Job Offer Relocation Comparison", subtitle: answer, rows: exportRows as PdfRow[], footerNote: "Planning estimate, not tax or financial advice. relocationbynumbers.com" });
@@ -248,14 +240,15 @@ export default function JobOfferCalculator() {
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => (
     <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
-      <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
+      <input className={inputCls} aria-label={label} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
   );
 
   const jobCard = (title: string, f: JobFields, setter: (fn: (p: JobFields) => JobFields) => void, job: Job) => {
     const set = (k: keyof JobFields) => (v: string) => setter((p) => ({ ...p, [k]: v }));
+    // Both cards hold the same field names, so each is a named group.
     return (
-      <div className={cardCls}>
+      <div className={cardCls} role="group" aria-label={title}>
         <div className={cardHead}>{title}</div>
         <div className="grid gap-3 sm:grid-cols-2">
           <StateCityFields cityId={job.cityId} onChange={set("city")} labelCls={labelHeadCls} selectCls={inputCls} />
@@ -290,15 +283,15 @@ export default function JobOfferCalculator() {
                   <option value="married">Married filing jointly</option>
                 </select>
               </label>
-              {field("Other spending now ($/month)", other, setOther, { tip: "Everything except housing: food, transport, childcare and the rest. Leave out any commuting or medical cost you enter under Advanced for either job." })}
+              {field("Other spending now ($/month)", other, setOther, { tip: "Everything except housing: food, childcare, a car and other travel, and the rest." })}
               {field("Other spending after the move ($/month)", otherNew, setOtherNew, { placeholder: `${Math.round(scaledOtherSpending(input))} (scaled by prices)`, tip: "Leave blank to scale your current figure by the two places' price levels." })}
               <label className="text-sm">
                 <div className={labelHeadCls}>Change in partner&apos;s take-home pay ($/year)<InfoTip text="Negative if the move costs your partner income, positive if they gain. Enter the after-tax change." /></div>
-                <input className={inputCls} type="number" inputMode="numeric" step="any" value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="0" />
+                <input className={inputCls} aria-label="Change in partner's take-home pay ($/year)" type="number" inputMode="numeric" step="any" value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="0" />
               </label>
               {field("Rent rising above inflation (%/year)", housingRise, setHousingRise, { placeholder: "0", tip: "Used for the years ahead." })}
             </div>
-            {[current.commute, offer.commute, current.medical, offer.medical].some((v) => num(v) > 0) && <p className="mt-3 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">Commuting and medical costs entered under Advanced are counted on their own. Take them out of &quot;Other spending&quot; so they are not counted twice.</p>}
+            <p className={`mt-3 text-xs leading-5 ${[current.commute, offer.commute, current.medical, offer.medical].some((v) => num(v) > 0) ? "font-medium text-amber-700 dark:text-amber-300" : "text-slate-600 dark:text-slate-400"}`}>Count each cost once. If you enter commuting or out-of-pocket medical costs under Advanced for either job, take them out of both &quot;Other spending&quot; boxes.</p>
           </div>
           <div className={cardCls}>
             <div className={cardHead}>One-time money and the fine print</div>
@@ -342,7 +335,7 @@ export default function JobOfferCalculator() {
               <Headline result={result} offerSalary={input.offer.salary} />
               <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">{answer}</p>
               <StressTest input={input} result={result} fields={stress} set={(k, v) => setStress((s) => ({ ...s, [k]: v }))} />
-              <YearsAhead horizons={result.horizons} offer={input.offer} />
+              <YearsAhead horizons={result.horizons} current={input.current} offer={input.offer} />
               <OfferShortlist
                 rows={shortlist}
                 alreadyKept={alreadyKept}
