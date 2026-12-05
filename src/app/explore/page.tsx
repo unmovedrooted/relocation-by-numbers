@@ -151,6 +151,12 @@ export const sections: HubSection[] = [
           "What a house that needs work really costs, your break-even price and the most you should offer.",
       },
       {
+        href: "/moving-cost-calculator",
+        title: "Moving Cost Calculator",
+        description:
+          "Rental truck, container or movers: the true cost of moving, including the costs people forget.",
+      },
+      {
         href: "/rent-vs-buy-calculator",
         title: "Rent vs. Buy Calculator",
         description:

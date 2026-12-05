@@ -41,6 +41,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/income-tax-calculator",
     "/rent-vs-buy-calculator",
     "/fixer-upper-calculator",
+    "/moving-cost-calculator",
     "/housing-affordability-calculator",
     "/compare-cities",
     "/retirement-state-tax",

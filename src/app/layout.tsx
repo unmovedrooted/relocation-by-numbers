@@ -105,6 +105,7 @@ const CALCULATOR_NAV_LINKS = [
   { href: "/", label: "U.S. Relocation Calculator" },
   { href: "/compare", label: "City Pair Comparisons" },
   { href: "/compare-cities", label: "Compare Cities" },
+  { href: "/moving-cost-calculator", label: "Moving Cost" },
   { href: "/one-income-relocation-calculator", label: "One-Income Move" },
 ];
 
