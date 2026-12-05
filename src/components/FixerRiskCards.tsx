@@ -1,4 +1,4 @@
-import { RESERVE_MONTHS, type CashPlan, type ReadyComparison, type RentalResult, type StressRow } from "../lib/fixerRisk";
+import { RESERVE_MONTHS, type CashPlan, type DrawSchedule, type ReadyComparison, type RentalResult, type StressRow } from "../lib/fixerRisk";
 
 /** Result cards for the Fixer-Upper Calculator: cash on hand, downside scenarios, move-in-ready comparison and rental figures. */
 
@@ -7,6 +7,19 @@ const headCls = "mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100";
 const noteCls = "text-xs leading-5 text-slate-500 dark:text-slate-400";
 const good = "text-emerald-700 dark:text-emerald-300";
 const bad = "text-rose-700 dark:text-rose-300";
+
+const labelCls = "mb-1 text-xs font-medium leading-4 text-slate-600 dark:text-slate-400";
+const inputCls =
+  "h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-cyan-500/15 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800";
+
+function NumberField({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <label className="flex flex-col justify-end text-sm">
+      <div className={labelCls}>{label}</div>
+      <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? "0"} />
+    </label>
+  );
+}
 
 const money = (n: number | null) => (n === null || !Number.isFinite(n) ? "n/a" : n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0, minimumFractionDigits: 0 }));
 const percent = (n: number | null) => (n === null || !Number.isFinite(n) ? "n/a" : `${(n * 100).toFixed(1)}%`);
@@ -48,23 +61,26 @@ export function CashCard({ cash, available }: { cash: CashPlan; available: numbe
           ))}
         </tbody>
       </table>
-      <p className={`mt-2 ${noteCls}`}>Assumes all of it is needed before the home is sold or refinanced, and that any loan pays out when costs fall due. Lenders that release money in stages after the work is done need you to carry more.</p>
+      <p className={`mt-2 ${noteCls}`}>Assumes all of it is needed before the home is sold or refinanced, and that any loan pays out when costs fall due. Lenders that release money in stages after the work is done can need you to carry more at once; with a financed renovation, the peak cash card shows how much.</p>
     </div>
   );
 }
 
-export function StressCard({ rows, planProfit, figure }: { rows: readonly StressRow[]; planProfit: number; figure: string }) {
+export type OwnCaseFields = { overrun: string; months: string; value: string; rate: string };
+export const BLANK_OWN_CASE: OwnCaseFields = { overrun: "", months: "", value: "", rate: "" };
+
+export function StressCard({ rows, planProfit, figure, own, setOwn, hasLoan }: { rows: readonly StressRow[]; planProfit: number; figure: string; own: OwnCaseFields; setOwn: (key: keyof OwnCaseFields, value: string) => void; hasLoan: boolean }) {
   return (
     <div className={cardCls}>
       <div className={headCls}>What if things go wrong?</div>
-      <p className={`mb-2 ${noteCls}`}>Each line changes one thing at your price, except the last, which combines three. They are illustrations, not odds. On plan: {money(planProfit)}.</p>
+      <p className={`mb-2 ${noteCls}`}>Each line changes one thing at your price, except the combined ones. They are illustrations, not odds. On plan: {money(planProfit)}.</p>
       <table className="w-full table-fixed text-xs text-slate-700 dark:text-slate-300">
         <thead>
           <tr className="align-bottom text-slate-500 dark:text-slate-400"><th scope="col" className="w-[42%] py-1.5 pr-1 text-left font-medium">Scenario</th><th scope="col" className="px-1 py-1.5 text-right font-medium">{figure}, and change</th><th scope="col" className="py-1.5 pl-1 text-right font-medium">Max offer</th></tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} className={`border-t border-slate-100 dark:border-slate-800 ${r.key === "combined" ? "bg-slate-100 font-semibold dark:bg-slate-800" : ""}`}>
+            <tr key={r.key} className={`border-t border-slate-100 dark:border-slate-800 ${r.key === "combined" || r.key === "custom" ? "bg-slate-100 font-semibold dark:bg-slate-800" : ""}`}>
               <th scope="row" className="py-1.5 pr-1 text-left font-medium">{r.label}</th>
               <td className="px-1 py-1.5 text-right">
                 <span className={`block font-semibold ${r.profit >= 0 ? good : bad}`}>{money(r.profit)}</span>
@@ -75,6 +91,57 @@ export function StressCard({ rows, planProfit, figure }: { rows: readonly Stress
           ))}
         </tbody>
       </table>
+      <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" open={Object.values(own).some((v) => v !== "") || undefined}>
+        <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Set your own case</summary>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <NumberField label="Renovation over by (%)" value={own.overrun} onChange={(v) => setOwn("overrun", v)} />
+          <NumberField label="Extra months" value={own.months} onChange={(v) => setOwn("months", v)} />
+          <NumberField label="Finished value lower by (%)" value={own.value} onChange={(v) => setOwn("value", v)} />
+          {hasLoan && <NumberField label="Loan rate higher by (points)" value={own.rate} onChange={(v) => setOwn("rate", v)} />}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+export type DrawFields = { deposit: string; lag: string; work: string };
+
+export function DrawCard({ schedule, fields, set, months, reserve, available }: { schedule: DrawSchedule; fields: DrawFields; set: (key: keyof DrawFields, value: string) => void; months: number; reserve: number; available: number | null }) {
+  const extra = schedule.peak - schedule.end;
+  const short = available === null ? null : schedule.peak + reserve - available;
+  return (
+    <div className={cardCls}>
+      <div className={headCls}>Peak cash while the work runs</div>
+      <p className={`mb-3 ${noteCls}`}>Lenders often pay for renovation in draws, after you or the contractor have paid. Set the terms from your loan and contract.</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <NumberField label="Contractor deposit (%)" value={fields.deposit} onChange={(v) => set("deposit", v)} />
+        <NumberField label="Months until a draw is paid back" value={fields.lag} onChange={(v) => set("lag", v)} />
+        <NumberField label="Months of construction" value={fields.work} onChange={(v) => set("work", v)} placeholder={`All ${months}`} />
+      </div>
+      <p className="mt-3 text-sm font-semibold leading-6 text-slate-900 dark:text-slate-100" aria-live="polite">
+        At most you would have about {money(schedule.peak)} of your own money in at once, {schedule.peakMonth === 0 ? "at the start" : `in month ${schedule.peakMonth}`}.
+        {extra > 0.5 ? ` That is ${money(extra)} more than the ${money(schedule.end)} you end up putting in.` : " That is no more than you end up putting in."}
+      </p>
+      {short !== null && <p className={`mt-1 text-sm font-semibold ${short > 0.5 ? bad : good}`}>{short > 0.5 ? `With the ${money(reserve)} reserve kept aside, you would be about ${money(short)} short at that point.` : `Your cash covers that point with the ${money(reserve)} reserve kept aside.`}</p>}
+      <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+        <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Month by month</summary>
+        <table className="mt-2 w-full table-fixed text-xs text-slate-700 dark:text-slate-300">
+          <thead>
+            <tr className="align-bottom text-slate-500 dark:text-slate-400"><th scope="col" className="w-[18%] py-1.5 text-left font-medium">Month</th><th scope="col" className="px-1 py-1.5 text-right font-medium">You pay</th><th scope="col" className="px-1 py-1.5 text-right font-medium">Lender pays back</th><th scope="col" className="py-1.5 pl-1 text-right font-medium">Your money in</th></tr>
+          </thead>
+          <tbody>
+            {schedule.months.map((m) => (
+              <tr key={m.month} className={`border-t border-slate-100 dark:border-slate-800 ${m.month === schedule.peakMonth ? "bg-slate-100 font-semibold dark:bg-slate-800" : ""}`}>
+                <th scope="row" className="py-1.5 text-left font-medium">{m.month === 0 ? "Start" : m.month}</th>
+                <td className="whitespace-nowrap px-1 py-1.5 text-right">{money(m.paid)}</td>
+                <td className="whitespace-nowrap px-1 py-1.5 text-right">{money(m.reimbursed)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-1 text-right font-semibold">{money(m.own)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className={`mt-2 ${noteCls}`}>The contractor gets the deposit, then equal payments. Carrying and loan costs are spread evenly, with interest on the whole loan as in the main result, so a lender that charges only on money drawn would cost less. Lenders may also hold back a share until the work passes inspection.</p>
+      </details>
     </div>
   );
 }

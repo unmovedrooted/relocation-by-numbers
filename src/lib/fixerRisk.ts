@@ -176,3 +176,71 @@ export function rentalAnalysis(i: FixerInputs, t: RentalInputs): RentalResult | 
     breakEvenRent: keptPerRentDollar > 0 ? (fixedYear + monthlyPayment * 12) / (12 * keptPerRentDollar) : null,
   };
 }
+
+// ── Your own downside ──
+
+export type CustomCase = Readonly<{ overrunPct: number; extraMonths: number; valueDropPct: number; ratePoints: number }>;
+
+/** The visitor's own combination of things going wrong; null when nothing is changed. */
+export function customStress(i: FixerInputs, c: CustomCase): StressRow | null {
+  const overrun = nn(c.overrunPct);
+  const months = nn(c.extraMonths);
+  const drop = Math.min(100, nn(c.valueDropPct));
+  const points = i.financing === "loan" ? nn(c.ratePoints) : 0;
+  if (overrun + months + drop + points === 0) return null;
+  const plan = analyze(i);
+  const r = analyze(dearer(points)(worthLess(drop)(longer(months)(i))), overrun);
+  return { key: "custom", label: "Your own case", profit: r.profit, changeFromPlan: r.profit - plan.profit, maxOffer: r.maxOffer, cashNeeded: r.cashNeeded };
+}
+
+// ── Cash while the work runs ──
+
+export type DrawTerms = Readonly<{
+  /** Share of the renovation paid to contractors before work starts, percent. */
+  depositPct: number;
+  /** Months between paying a contractor and the lender paying its share back; 0 when the lender pays at once. */
+  lagMonths: number;
+  /** Months the construction takes; null spreads it over the whole holding period. */
+  workMonths: number | null;
+}>;
+
+export const DRAW_DEFAULTS = Object.freeze({ depositPct: 10, lagMonths: 1 });
+
+export type DrawMonth = Readonly<{ month: number; paid: number; reimbursed: number; /** Your own money in the project so far. */ own: number }>;
+export type DrawSchedule = Readonly<{ months: readonly DrawMonth[]; peak: number; peakMonth: number; /** Your own money once every draw has arrived. */ end: number }>;
+
+/**
+ * Month by month, for a renovation the lender pays back in draws after contractors are paid. Month 0 is the purchase. Contractors get
+ * a deposit, then equal payments over the construction months. Carrying costs and loan payments are spread evenly over the holding
+ * period; interest is the same total as in the main result, which charges it on the whole loan. null when no renovation is financed.
+ */
+export function drawSchedule(i: FixerInputs, t: DrawTerms): DrawSchedule | null {
+  const r = analyze(i);
+  if (i.financing !== "loan" || !i.financeRenovation || r.renovation <= 0 || r.loanAmount <= 0) return null;
+  const share = Math.min(100, nn(i.loanToCostPct)) / 100;
+  const price = nn(i.purchasePrice);
+  const holding = Math.min(120, Math.ceil(nn(i.months)));
+  const work = holding === 0 ? 0 : Math.min(holding, Math.max(1, Math.round(t.workMonths === null || nn(t.workMonths) === 0 ? holding : t.workMonths)));
+  const lag = Math.min(24, Math.round(nn(t.lagMonths)));
+  const deposit = work === 0 ? 1 : Math.min(100, nn(t.depositPct)) / 100;
+  const length = Math.max(holding, work + lag) + 1;
+  const paid = Array<number>(length).fill(0);
+  const back = Array<number>(length).fill(0);
+  const contractor = (month: number, amount: number) => {
+    paid[month] += amount;
+    back[month + lag] += amount * share;
+  };
+  paid[0] += price * (1 - share) + r.closing + r.premium + r.points;
+  contractor(0, r.renovation * deposit);
+  for (let m = 1; m <= work; m++) contractor(m, (r.renovation * (1 - deposit)) / work);
+  const carrying = r.holding + r.interest + (r.loanAmount - r.loanPayoff);
+  if (holding === 0) paid[0] += carrying;
+  else for (let m = 1; m <= holding; m++) paid[m] += carrying / holding;
+  let own = 0;
+  const months = paid.map((p, month) => {
+    own += p - back[month];
+    return { month, paid: p, reimbursed: back[month], own };
+  });
+  const top = months.reduce((a, b) => (b.own > a.own ? b : a));
+  return { months, peak: top.own, peakMonth: top.month, end: own };
+}

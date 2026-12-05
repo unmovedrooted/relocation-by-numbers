@@ -127,8 +127,9 @@ export default function PrivacyPage() {
           </p>
 
           <p>
-            Calculators keep your inputs in the page address so you can share a scenario. In the Closing Costs Calculator, the savings,
-            monthly expense and Loan Estimate figures are the exception and are not put in the address. Before the site gives a page address to Google
+            Calculators keep your inputs in the page address so you can share a scenario. The exceptions are the savings,
+            monthly expense and Loan Estimate figures in the Closing Costs Calculator and the cash you have in the Fixer-Upper Calculator,
+            which are not put in the address. Before the site gives a page address to Google
             Analytics, it removes those values and keeps only the page path and any campaign tags. This does not change what advertising
             providers or other third parties may read under their own policies.
           </p>

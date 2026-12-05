@@ -114,7 +114,7 @@ export default function Page() {
               and the months it takes to see your all-in cost, break-even price and maximum offer.
             </p>
             <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-              Works for a house anywhere in the U.S. No account or sign-up required. The math runs in your browser; your numbers are kept in the page address so you can share a scenario.
+              Works for a house anywhere in the U.S. No account or sign-up required. The math runs in your browser; the project figures are kept in the page address so you can share a scenario. The cash you have is not.
             </p>
             <div className="mt-3 text-sm text-slate-500 dark:text-slate-400">
               <Link href="/methodology" className="font-medium text-slate-700 underline underline-offset-4 hover:no-underline dark:text-slate-300">See methodology</Link>
@@ -156,6 +156,7 @@ export default function Page() {
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even price</strong> = the maximum offer with a target profit of 0</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Value less total cost</strong> (if you keep it) = after-repair value − all-in cost</p>
                   <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Your equity</strong> = after-repair value − loan still owed</p>
+                  <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Peak cash</strong> (financed renovation) = the largest running total, month by month, of what you pay out less the draws the lender has paid back</p>
                   <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
                     When closing costs, a premium or loan costs scale with the price, they are moved into the divisor, so the answer stays exact. If you
                     live in the home or rent it out there are no selling costs.

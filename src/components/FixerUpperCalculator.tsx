@@ -26,8 +26,8 @@ import {
   type RenovationItemKey,
   type Strategy,
 } from "../lib/fixerUpper";
-import { CashCard, ReadyCard, RentalCard, StressCard, reserveHint } from "./FixerRiskCards";
-import { RENTAL_DEFAULTS as RD, cashPlan, compareWithReady, rentalAnalysis, rentalVerdict, stressTests, suggestedReserve } from "../lib/fixerRisk";
+import { BLANK_OWN_CASE, CashCard, DrawCard, ReadyCard, RentalCard, StressCard, reserveHint, type DrawFields, type OwnCaseFields } from "./FixerRiskCards";
+import { DRAW_DEFAULTS, RENTAL_DEFAULTS as RD, cashPlan, compareWithReady, customStress, drawSchedule, rentalAnalysis, rentalVerdict, stressTests, suggestedReserve } from "../lib/fixerRisk";
 import { CONDITIONS, EXTRA_ITEMS, estimateBySize, renovationOutcomes, type Condition, type ExtraKey } from "../lib/renovationEstimate";
 
 function money(n: number | null, digits = 0) {
@@ -153,6 +153,8 @@ export default function FixerUpperCalculator() {
   // Cash on hand
   const [savings, setSavings] = useState("");
   const [reserve, setReserve] = useState("");
+  const [ownCase, setOwnCase] = useState<OwnCaseFields>(BLANK_OWN_CASE);
+  const [draws, setDraws] = useState<DrawFields>({ deposit: String(DRAW_DEFAULTS.depositPct), lag: String(DRAW_DEFAULTS.lagMonths), work: "" });
 
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
@@ -179,6 +181,9 @@ export default function FixerUpperCalculator() {
       transfer: setTransfer, target: setTarget, temp: setTemp, ready: setReadyPrice, readyc: setReadyClose, rent: setRent, vac: setVacancy,
       mgmt: setManagement, maint: setMaintenance, oth: setOtherCost, rltv: setRefiLtv, rrate: setRefiRate, rterm: setRefiTerm, rcost: setRefiCost,
       cash: setSavings, resv: setReserve,
+      xo: (v) => setOwnCase((c) => ({ ...c, overrun: v })), xm: (v) => setOwnCase((c) => ({ ...c, months: v })),
+      xv: (v) => setOwnCase((c) => ({ ...c, value: v })), xr: (v) => setOwnCase((c) => ({ ...c, rate: v })),
+      dep: (v) => setDraws((d) => ({ ...d, deposit: v })), lag: (v) => setDraws((d) => ({ ...d, lag: v })), work: (v) => setDraws((d) => ({ ...d, work: v })),
     };
     for (const [k, setter] of Object.entries(strings)) {
       const v = qs.get(k);
@@ -236,12 +241,14 @@ export default function FixerUpperCalculator() {
       entries.push(["size", "1"], ["sqft", sqft], ["psf", perSqft], ["cond", condition]);
       for (const i of EXTRA_ITEMS) entries.push([`x_${i.key}`, extras[i.key]]);
     }
-    entries.push(["cash", savings], ["resv", reserve]);
+    // The cash you have is deliberately left out of the address, so a shared link never carries it. Older links are still read.
+    entries.push(["resv", reserve], ["xo", ownCase.overrun], ["xm", ownCase.months], ["xv", ownCase.value], ["xr", ownCase.rate]);
+    if (financing === "loan" && financeRenovation) entries.push(["dep", draws.deposit], ["lag", draws.lag], ["work", draws.work]);
     if (strategy === "keep") entries.push(["temp", temp], ["ready", readyPrice], ["readyc", readyClose]);
     if (strategy === "rent") entries.push(["rent", rent], ["vac", vacancy], ["mgmt", management], ["maint", maintenance], ["oth", otherCost], ["rltv", refiLtv], ["rrate", refiRate], ["rterm", refiTerm], ["rcost", refiCost]);
     for (const [key, value] of entries) if (value !== "") qs.set(key, value);
     setQS(qs);
-  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras, savings, reserve, temp, readyPrice, readyClose, rent, vacancy, management, maintenance, otherCost, refiLtv, refiRate, refiTerm, refiCost]);
+  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras, reserve, temp, readyPrice, readyClose, rent, vacancy, management, maintenance, otherCost, refiLtv, refiRate, refiTerm, refiCost, ownCase, draws]);
 
   const input: FixerInputs = {
     purchasePrice: num(price), closingMode, closingValue: num(closing), premiumPct: num(premium), renovationBudget, contingencyPct: num(contingency),
@@ -267,7 +274,13 @@ export default function FixerUpperCalculator() {
   const stress = stressTests(input);
   const suggested = suggestedReserve(input);
   const available = savings.trim() === "" ? null : num(savings);
-  const cash = cashPlan(input, reserve.trim() === "" ? suggested : num(reserve), available);
+  const reserveKept = reserve.trim() === "" ? suggested : num(reserve);
+  const cash = cashPlan(input, reserveKept, available);
+  const own = customStress(input, { overrunPct: num(ownCase.overrun), extraMonths: num(ownCase.months), valueDropPct: num(ownCase.value), ratePoints: num(ownCase.rate) });
+  const stressRows = own ? [...stress, own] : stress;
+  const schedule = drawSchedule(input, { depositPct: num(draws.deposit), lagMonths: num(draws.lag), workMonths: draws.work.trim() === "" ? null : num(draws.work) });
+  // Draws paid back late can call for more cash at once than the project needs by the end.
+  const cashToHave = Math.max(cash.plan.total, schedule ? schedule.peak + reserveKept : 0);
   const ready = living ? compareWithReady(input, num(readyPrice), num(readyClose)) : null;
 
   const inputsReady = input.purchasePrice > 0 && input.arv > 0 && !needsSize && !needsRent;
@@ -348,7 +361,8 @@ export default function FixerUpperCalculator() {
         ]),
     { Metric: "Cash to have, on plan (with reserve)", Value: money(cash.plan.total) },
     { Metric: "Cash to have, combined downside (with reserve)", Value: money(cash.downside.total) },
-    ...stress.map((r) => ({ Metric: `Scenario: ${r.label}`, Value: `${money(r.profit)} (${money(r.changeFromPlan)})` })),
+    ...stressRows.map((r) => ({ Metric: `Scenario: ${r.label}`, Value: `${money(r.profit)} (${money(r.changeFromPlan)})` })),
+    ...(schedule ? [{ Metric: "Peak cash while the work runs", Value: money(schedule.peak) }] : []),
     ...(ready ? [{ Metric: "Move-in-ready home total", Value: money(ready.readyTotal) }, { Metric: "Fixer-upper total to move in", Value: money(ready.fixerTotal) }] : []),
     ...(rental ? [{ Metric: "Rental cash flow a month", Value: money(rental.monthlyCashFlow) }, { Metric: "Cash left in the property", Value: money(rental.cashLeftIn) }, { Metric: "Break-even rent", Value: money(rental.breakEvenRent) }] : []),
     { Metric: "Break-even purchase price", Value: money(result.breakEvenPrice) },
@@ -582,7 +596,7 @@ export default function FixerUpperCalculator() {
           <div className={cardCls}>
             <div className={cardHead}>Your cash</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {field("Cash you have for this ($)", savings, setSavings, { placeholder: "Optional" })}
+              {field("Cash you have for this ($)", savings, setSavings, { placeholder: "Optional", tip: "Stays on this page: it is not added to the link you share." })}
               {field("Emergency reserve to keep ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "Money kept aside for surprises beyond the contingency. Leave blank to use the suggested figure." })}
             </div>
           </div>
@@ -643,6 +657,7 @@ export default function FixerUpperCalculator() {
               </div>
 
               <CashCard cash={cash} available={available} />
+              {schedule && <DrawCard schedule={schedule} fields={draws} set={(k, v) => setDraws((d) => ({ ...d, [k]: v }))} months={input.months} reserve={reserveKept} available={available} />}
               {living && <ReadyCard comparison={ready} price={input.purchasePrice} finishedValue={input.arv} readyPrice={num(readyPrice)} />}
               {rental && <RentalCard rental={rental} />}
 
@@ -704,7 +719,7 @@ export default function FixerUpperCalculator() {
                 </p>
               </div>
 
-              <StressCard rows={stress} planProfit={result.profit} figure={profitFigure} />
+              <StressCard rows={stressRows} planProfit={result.profit} figure={profitFigure} own={ownCase} setOwn={(k, v) => setOwnCase((c) => ({ ...c, [k]: v }))} hasLoan={financing === "loan"} />
 
               <div className={cardCls}>
                 <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">What if the price or the renovation changes?</div>
@@ -734,11 +749,11 @@ export default function FixerUpperCalculator() {
               </div>
 
               <AddToPlan entry={() => ({
-                key: "fixer", headline: answer.text, cashNeeded: cash.plan.total, toCity: undefined,
+                key: "fixer", headline: answer.text, cashNeeded: cashToHave, toCity: undefined,
                 figures: [
                   { label: "Your plan", value: living ? "Live in it" : renting ? "Rent it out" : "Sell it" },
                   { label: "All-in cost", value: money(result.allInCost) },
-                  { label: "Cash to have, with reserve", value: money(cash.plan.total) },
+                  { label: "Cash to have, with reserve", value: money(cashToHave) },
                   rental ? { label: "Cash flow a month", value: money(rental.monthlyCashFlow) } : { label: profitLabel, value: money(result.profit) },
                 ],
               })} />
