@@ -1,3 +1,4 @@
+import Disclosure from "./Disclosure";
 import { vestedShare, type Horizon, type Job, type OfferResult, type Vesting } from "../lib/jobOffer";
 
 /** Advanced pay and benefit inputs, and the headline and long-term cards, for the Job Offer Relocation Calculator. */
@@ -50,8 +51,7 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
   );
   const used = ADVANCED_KEYS.some((k) => fields[k] !== "");
   return (
-    <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" open={used || undefined}>
-      <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Advanced pay and benefits</summary>
+    <Disclosure className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" startOpen={used} summary="Advanced pay and benefits">
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {field("Bonus you expect to get (% of stated)", fields.payout, set("payout"), { placeholder: "100" })}
         {field("Stock vesting in a typical year ($)", fields.stock, set("stock"), { placeholder: "0", tip: "At today's share price. It is taxed as pay and kept apart from spendable money, because its value can change." })}
@@ -75,7 +75,7 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
         {isOffer && (fields.vtype === "cliff" || fields.vtype === "graded") && field("Years until fully yours", fields.vyears, set("vyears"), { placeholder: "0" })}
         {field("Yearly raise above inflation (%)", fields.raise, set("raise"), { placeholder: "0", tip: "Used for the years ahead. 0 means pay keeps pace with prices." })}
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

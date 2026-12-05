@@ -8,6 +8,8 @@ import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
+import Disclosure from "./Disclosure";
+import ResetButton from "./ResetButton";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { buildMortgageLink } from "../lib/mortgageLink";
@@ -252,6 +254,9 @@ export default function ClosingCostsCalculator() {
   const negotiable = !shifted && placeTaxes.some((t) => t.negotiable);
   const sellerSideTax = placeTaxes.some((t) => t.payer === "seller" || t.negotiable);
   const left = buying ? readinessOf(result.cashToClose, cushion) : null;
+  const feesChanged = titleQuoted || title !== "" || attorney !== "" || otherFees !== "0" || origination !== String(F.originationPct) || lenderFees !== String(F.lenderFees)
+    || recording !== String(F.recording) || inspection !== String(F.inspection) || taxMonths !== String(F.taxMonths) || insurance !== String(F.insuranceYear)
+    || insuranceMonths !== String(F.insuranceMonths) || commission !== String(F.commissionPct);
   const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)${missingTax ? ", not counting transfer taxes," : ""}`;
   const answer = buying
     ? `Buying a ${money(input.price)} home in ${name}, you would bring about ${money(result.cashToClose)} to closing: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance${result.sellerCredit + result.lenderCredit + result.earnestMoney > 0 ? ", less credits and money already paid" : ""}.`
@@ -295,7 +300,7 @@ export default function ClosingCostsCalculator() {
   });
 
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => (
-    <label className="text-sm">
+    <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
       <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
@@ -400,9 +405,8 @@ export default function ClosingCostsCalculator() {
             )}
           </div>
 
-          <div className={cardCls}>
-            <div className={cardHead}>Fees (planning estimates, replace with your quotes)</div>
-            <div className="grid gap-3 sm:grid-cols-2">
+          <Disclosure className={cardCls} startOpen={feesChanged} summaryClassName="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100" summary="Fees (planning estimates, replace with your quotes)">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {buying ? (
                 <>
                   {field("Loan origination (% of loan)", origination, setOrigination)}
@@ -419,17 +423,16 @@ export default function ClosingCostsCalculator() {
               {field("Other fees ($)", otherFees, setOtherFees)}
             </div>
             {buying && (
-              <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" open={titleQuoted || undefined}>
-                <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Have a title quote?</summary>
+              <Disclosure className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" startOpen={titleQuoted} summary="Have a title quote?">
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {field("Title search, settlement and lender's policy ($)", titleLender, setTitleLender, { placeholder: "From your quote" })}
                   {field("Owner's title policy, optional ($)", titleOwner, setTitleOwner, { placeholder: "From your quote", tip: "Protects you, not the lender. A Loan Estimate marks it optional." })}
                 </div>
                 <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">Entering either figure replaces the percentage estimate.</p>
                 {titleQuoted && (titleLender === "" || titleOwner === "") && <p className="mt-1 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">{titleLender === "" ? "The search, settlement and lender's policy" : "The owner's policy"} is now counted as nothing. Enter it, or 0 if it does not apply.</p>}
-              </details>
+              </Disclosure>
             )}
-          </div>
+          </Disclosure>
 
           <DealCard buying={buying} deal={deal} set={setDealField} field={field} labelCls={labelHeadCls} inputCls={inputCls} price={num(price)} loan={num(loan)} />
         </div>
@@ -533,6 +536,7 @@ export default function ClosingCostsCalculator() {
                 </button>
                 <button type="button" onClick={handleExportCsv} className={smallButton}>Export CSV</button>
                 <button type="button" onClick={handleExportPdf} className={smallButton}>Export PDF</button>
+                <ResetButton className={smallButton} />
               </div>
             </div>
           </div>

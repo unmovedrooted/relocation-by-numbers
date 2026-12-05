@@ -1,3 +1,4 @@
+import Disclosure from "./Disclosure";
 import { RESERVE_MONTHS, type CashPlan, type DrawSchedule, type ReadyComparison, type RentalResult, type StressRow } from "../lib/fixerRisk";
 
 /** Result cards for the Fixer-Upper Calculator: cash on hand, downside scenarios, move-in-ready comparison and rental figures. */
@@ -91,15 +92,14 @@ export function StressCard({ rows, planProfit, figure, own, setOwn, hasLoan }: {
           ))}
         </tbody>
       </table>
-      <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" open={Object.values(own).some((v) => v !== "") || undefined}>
-        <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Set your own case</summary>
+      <Disclosure className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" startOpen={Object.values(own).some((v) => v !== "")} summary="Set your own case">
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumberField label="Renovation over by (%)" value={own.overrun} onChange={(v) => setOwn("overrun", v)} />
           <NumberField label="Extra months" value={own.months} onChange={(v) => setOwn("months", v)} />
           <NumberField label="Finished value lower by (%)" value={own.value} onChange={(v) => setOwn("value", v)} />
           {hasLoan && <NumberField label="Loan rate higher by (points)" value={own.rate} onChange={(v) => setOwn("rate", v)} />}
         </div>
-      </details>
+      </Disclosure>
     </div>
   );
 }

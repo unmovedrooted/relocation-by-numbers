@@ -8,6 +8,7 @@ import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
+import ResetButton from "./ResetButton";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
@@ -208,7 +209,7 @@ export default function MovingCostCalculator() {
   });
 
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => (
-    <label className="text-sm">
+    <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
       <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
@@ -398,6 +399,7 @@ export default function MovingCostCalculator() {
                 </button>
                 <button type="button" onClick={handleExportCsv} className={smallButton}>Export CSV</button>
                 <button type="button" onClick={handleExportPdf} className={smallButton}>Export PDF</button>
+                <ResetButton className={smallButton} />
               </div>
             </div>
           </div>

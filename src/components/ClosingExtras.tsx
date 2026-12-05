@@ -1,3 +1,4 @@
+import Disclosure from "./Disclosure";
 import { FHA_UPFRONT_PCT, USDA_UPFRONT_PCT, type ClosingResult, type LoanProgram } from "../lib/closingCosts";
 import { ESTIMATE_SWING_PCT, cashRange } from "../lib/closingReadiness";
 
@@ -34,14 +35,13 @@ export function DealCard({ buying, deal, set, field, labelCls, inputCls, price, 
   );
   if (!buying) {
     return (
-      <div className={cardCls}>
-        <div className={headCls}>Credits and adjustments</div>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Disclosure className={cardCls} startOpen={deal.sellerCredit !== "" || deal.hoa !== "" || deal.proration !== ""} summary="Credits and adjustments (optional)">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {field("Credit you give the buyer ($)", deal.sellerCredit, text("sellerCredit"), { placeholder: "0", tip: "Also called a seller concession." })}
           {field("HOA, condo or co-op fees ($)", deal.hoa, text("hoa"), { placeholder: "0", tip: "Transfer, document or move-out fees charged to you." })}
           {signedField("Tax and fee adjustment you owe ($)", "Your share of taxes or dues not yet paid. Enter a negative number if the buyer repays you.")}
         </div>
-      </div>
+      </Disclosure>
     );
   }
   const downPct = price > 0 ? ((price - loan) / price) * 100 : 0;
@@ -77,15 +77,14 @@ export function DealCard({ buying, deal, set, field, labelCls, inputCls, price, 
           {field("HOA, condo or co-op fees ($)", deal.hoa, text("hoa"), { placeholder: "0", tip: "Transfer, application, capital contribution and move-in fees." })}
         </div>
       </div>
-      <div className={cardCls}>
-        <div className={headCls}>Already paid, credits and adjustments</div>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Disclosure className={cardCls} startOpen={deal.earnest !== "" || deal.sellerCredit !== "" || deal.lenderCredit !== "" || deal.proration !== ""} summary="Already paid, credits and adjustments (optional)">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {field("Earnest money already paid ($)", deal.earnest, text("earnest"), { placeholder: "0" })}
           {field("Seller credit ($)", deal.sellerCredit, text("sellerCredit"), { placeholder: "0", tip: "Money the seller gives toward your costs. Loan programs limit how much." })}
           {field("Lender credit ($)", deal.lenderCredit, text("lenderCredit"), { placeholder: "0", tip: "Often given in exchange for a higher rate." })}
           {signedField("Tax and fee adjustment you owe ($)", "Taxes or dues the seller paid ahead. Enter a negative number if the seller owes you.")}
         </div>
-      </div>
+      </Disclosure>
     </>
   );
 }

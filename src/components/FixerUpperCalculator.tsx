@@ -7,6 +7,7 @@ import { useChangeNote } from "@/lib/useChangeNote";
 import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
+import ResetButton from "./ResetButton";
 import SpendingReference from "./SpendingReference";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
@@ -389,7 +390,7 @@ export default function FixerUpperCalculator() {
   });
 
   const field = (label: string, value: string, setter: (v: string) => void, opts?: { step?: string; tip?: string; placeholder?: string; disabled?: boolean }) => (
-    <label className="text-sm">
+    <label className="flex flex-col justify-end text-sm">
       <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
       <input className={inputCls} type="number" inputMode="decimal" min="0" step={opts?.step ?? "any"} value={value} disabled={opts?.disabled} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
@@ -807,6 +808,7 @@ export default function FixerUpperCalculator() {
                 </button>
                 <button type="button" onClick={handleExportCsv} className={smallButton}>Export CSV</button>
                 <button type="button" onClick={handleExportPdf} className={smallButton}>Export PDF</button>
+                <ResetButton className={smallButton} />
               </div>
             </div>
           </div>

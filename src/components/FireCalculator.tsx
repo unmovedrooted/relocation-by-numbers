@@ -27,6 +27,7 @@ import { estimateNetAnnual, estimateNetBreakdown, EMPLOYEE_401K_LIMIT } from "@/
 import type { FilingStatus } from "@/lib/tax";
 import Link from "next/link";
 import ExampleResultsNotice from "./ExampleResultsNotice";
+import Disclosure from "./Disclosure";
 import { parseFireAbroadLink, parseFireLink } from "@/lib/fireLink";
 import { monthlyDepositFactor } from "@/lib/depositTiming";
 import { returnPaths } from "@/lib/monteCarlo";
@@ -2369,12 +2370,16 @@ const reportInputs = useMemo<FireReportInputs>(() => ({
 
             {/* ── Life events (Standard and Lean) ────────────────────────── */}
             {(mode === "standard" || mode === "lean") && (
-              <details className="group rounded-xl border border-white/10 bg-black/10 p-3 sm:col-span-2" open={(inputs.lifeEvents?.length ?? 0) > 0 || undefined}>
-                <summary className="cursor-pointer list-none text-xs font-medium text-slate-200">
+              <Disclosure
+                className="group rounded-xl border border-white/10 bg-black/10 p-3 sm:col-span-2"
+                startOpen={(inputs.lifeEvents?.length ?? 0) > 0}
+                summaryClassName="cursor-pointer list-none text-xs font-medium text-slate-200"
+                summary={<>
                   <span className="mr-1 inline-block transition group-open:rotate-90">▸</span>
                   Life events
                   <span className="ml-2 font-normal text-slate-300">{activeEvents.length > 0 ? `${activeEvents.length} in this plan` : "Kids, a home purchase, Social Security, a pension, a pay change"}</span>
-                </summary>
+                </>}
+              >
                 <p className="mt-2 text-xs leading-5 text-slate-300">
                   Add things that will change your spending or income at a known age. Enter amounts in today&apos;s dollars; they are inflated to the year they happen. Income is take-home (after tax).
                 </p>
@@ -2429,7 +2434,7 @@ const reportInputs = useMemo<FireReportInputs>(() => ({
                     + Add a life event
                   </button>
                 )}
-              </details>
+              </Disclosure>
             )}
 
             {/* ── Move compare ───────────────────────────────────────────── */}
