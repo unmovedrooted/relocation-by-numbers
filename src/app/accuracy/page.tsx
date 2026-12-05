@@ -34,6 +34,9 @@ export default function Page() {
             Each case below has an expected figure worked out by hand or taken from a government agency&apos;s own example. The &ldquo;calculator&rdquo; figure is produced by the same code the calculator runs, and these cases are also part of our automated tests. Tax year {TAX_YEAR}. Cases last checked {longDate(VALIDATED_ON)}.
           </p>
           <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+            Further automated cross-checks simulate loan payments month by month, plug solved offer prices and break-even salaries back in, add every total up again from its lines, and feed the calculators many generated and nonsensical inputs. They were written by the same team that built the calculators.
+          </p>
+          <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
             Passing these tests shows the arithmetic does what we say it does. It does not mean every rule or situation is covered, and no CPA or attorney has reviewed the calculators. <Link href="/methodology" className="underline underline-offset-4 hover:no-underline">See the methodology and sources</Link>.
           </p>
         </header>
