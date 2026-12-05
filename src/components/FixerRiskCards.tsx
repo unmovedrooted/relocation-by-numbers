@@ -68,7 +68,7 @@ export function StressCard({ rows, planProfit, figure }: { rows: readonly Stress
               <th scope="row" className="py-1.5 pr-1 text-left font-medium">{r.label}</th>
               <td className="px-1 py-1.5 text-right">
                 <span className={`block font-semibold ${r.profit >= 0 ? good : bad}`}>{money(r.profit)}</span>
-                <span className="block text-slate-500 dark:text-slate-400">{money(r.changeFromPlan)}</span>
+                <span className="block text-slate-600 dark:text-slate-400">{money(r.changeFromPlan)}</span>
               </td>
               <td className="py-1.5 pl-1 text-right">{money(r.maxOffer)}</td>
             </tr>

@@ -49,7 +49,7 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
   const used = ADVANCED_KEYS.some((k) => fields[k] !== "");
   return (
     <details className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" open={used || undefined}>
-      <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">Advanced pay and benefits</summary>
+      <summary className="cursor-pointer py-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Advanced pay and benefits</summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {field("Bonus you expect to get (% of stated)", fields.payout, set("payout"), { placeholder: "100" })}
         {field("Stock vesting in a typical year ($)", fields.stock, set("stock"), { placeholder: "0", tip: "At today's share price. It is taxed as pay and kept apart from spendable money, because its value can change." })}

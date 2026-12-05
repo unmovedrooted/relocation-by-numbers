@@ -58,7 +58,7 @@ const smallButton =
 function InfoTip({ text }: { text: string }) {
   return (
     <span className="group relative ml-1 inline-flex align-middle">
-      <button type="button" aria-label="More info" className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</button>
+      <span role="button" tabIndex={0} onClick={(e) => e.preventDefault()} aria-label="More info" className="relative cursor-help before:absolute before:-inset-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</span>
       <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
     </span>
   );
@@ -308,7 +308,7 @@ export default function MovingCostCalculator() {
                       {result.methods.map((m) => (
                         <tr key={m.method} className={`border-t border-slate-100 dark:border-slate-800 ${m.method === shown.method ? "bg-slate-100 dark:bg-slate-800" : ""}`}>
                           <th scope="row" className="py-2 pr-2 text-left font-medium">
-                            <button type="button" onClick={() => setPicked(m.method)} aria-pressed={m.method === shown.method} className="text-left font-semibold underline underline-offset-4 hover:no-underline">{info(m.method).short}</button>
+                            <button type="button" onClick={() => setPicked(m.method)} aria-pressed={m.method === shown.method} className="py-0.5 text-left font-semibold underline underline-offset-4 hover:no-underline">{info(m.method).short}</button>
                             {m.method === result.cheapest.method && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Cheapest</span>}
                             {m.usedQuote && <span className="block text-[11px] text-slate-500 dark:text-slate-400">your quote</span>}
                           </th>

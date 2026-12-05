@@ -50,7 +50,7 @@ export default function MobileResultBar({ summary, targetId, label = "See full r
         <button
           type="button"
           onClick={() => document.getElementById(targetId)?.scrollIntoView({ block: "start" })}
-          className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+          className="shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
         >
           {label}
         </button>

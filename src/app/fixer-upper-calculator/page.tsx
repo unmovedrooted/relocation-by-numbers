@@ -172,7 +172,7 @@ export default function Page() {
                 </div>
                 <div className="mt-5 space-y-2">
                   {["No account or sign-up required", "Exact break-even and maximum offer", "Shareable, exportable results"].map((t) => (
-                    <div key={t} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400"><span className="mt-0.5 flex-shrink-0 text-cyan-500">✓</span><span>{t}</span></div>
+                    <div key={t} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400"><span className="mt-0.5 flex-shrink-0 text-cyan-700 dark:text-cyan-400" aria-hidden="true">✓</span><span>{t}</span></div>
                   ))}
                 </div>
               </div>
@@ -195,7 +195,7 @@ export default function Page() {
                 <details key={q} className="group rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-slate-900 dark:text-white">
                     {q}
-                    <span className="flex-shrink-0 text-slate-400 transition-transform group-open:rotate-45 dark:text-slate-500 select-none">+</span>
+                    <span className="flex-shrink-0 text-slate-500 transition-transform group-open:rotate-45 dark:text-slate-400 select-none">+</span>
                   </summary>
                   <div className="border-t border-slate-100 px-5 pb-4 pt-3 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">{a}</div>
                 </details>

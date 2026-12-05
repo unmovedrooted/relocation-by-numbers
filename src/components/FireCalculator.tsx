@@ -1157,10 +1157,10 @@ function AffiliateCard({ a }: { a: Affiliate }) {
 function InfoTip({ text }: { text: string }) {
   return (
     <span className="group relative ml-1 inline-flex align-middle">
-      <button type="button" tabIndex={0} aria-label={text}
-        className="flex h-4 w-4 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[10px] font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">
+      <span role="button" tabIndex={0} onClick={(e) => e.preventDefault()} aria-label={text}
+        className="relative cursor-help before:absolute before:-inset-1 flex h-4 w-4 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[10px] font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white">
         i
-      </button>
+      </span>
       <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 hidden w-64 -translate-x-1/2 rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-[11px] leading-5 text-slate-200 shadow-2xl group-hover:block group-focus-within:block">
         {text}
       </span>
