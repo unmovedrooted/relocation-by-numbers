@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  encodeShareState, parseInternationalShare, parseRefinanceShare, parseUsShare, readShareState, sharedTab,
+  encodeShareState, hashWithoutSavings, parseInternationalShare, parseRefinanceShare, parseUsShare, readShareState, sharedTab,
   type InternationalShare, type MortgageShare, type RefinanceShare, type UsShare,
 } from "./mortgageShareState";
 
@@ -13,7 +13,9 @@ const us: UsShare = {
   tab: "us", propertyState: "tx", homePrice: "987654", downPct: "33", rate: "5.9", term: "20", closingCostPct: "3.75",
   propertyTaxRate: "2.05", insurance: "312", hoa: "85", maintenanceRate: "1.4", extraMonthly: "250", grossIncome: "231000",
   otherDebts: "0", monthlyRent: "3100", appreciation: "-1.5", rentGrowth: "4", investReturn: "5.5", taxDeductRate: "22",
-  emergencyFundMonths: "9", movingBudget: "", scenarioNames: ["Now", "Later – 2 años", "Smaller", "More down"],
+  emergencyFundMonths: "9", movingBudget: "", sellingCostPct: "7.5", utilities: "410", renovationCost: "42000", contingencyPct: "18",
+  stayState: "ca", stayFiling: "married", stayHousing: "2950", stayOtherSpending: "3300", stressLevel: "moderate",
+  biweekly: "true", appreciationPMI: "false", renovationFinanced: "true", scenarioNames: ["Now", "Later – 2 años", "Smaller", "More down"],
 };
 
 const international: InternationalShare = {
@@ -56,6 +58,18 @@ describe("mortgage share link", () => {
     const parsed = parseUsShare({ ...us, currentSavings: "999999" })!;
     expect(parsed).toEqual(without(us));
     expect(parsed).not.toHaveProperty("currentSavings");
+  });
+
+  it("strips savings from an older link and keeps everything else", () => {
+    const old = `#state=${btoa(encodeURIComponent(JSON.stringify({ ...us, currentSavings: "999999", monthlySaving: "1500" })))}`;
+    const clean = hashWithoutSavings(old)!;
+    expect(readShareState(clean)).toEqual(us);
+    expect(hashWithoutSavings(clean)).toBeNull();
+    expect(hashWithoutSavings("#section")).toBeNull();
+  });
+
+  it("drops switches, choices and states it does not know", () => {
+    expect(parseUsShare({ tab: "us", biweekly: true, appreciationPMI: "yes", renovationFinanced: 1, stressLevel: "extreme", stayState: "zz", stayFiling: "head" })).toEqual({});
   });
 
   it("ignores unknown keys", () => {
@@ -107,5 +121,6 @@ describe("the calculator uses the shared state", () => {
     const literal = source.slice(start, source.indexOf("};", start));
     expect(literal).toContain("homePrice");
     expect(literal).not.toContain("currentSavings");
+    expect(literal).not.toMatch(/\bmonthlySaving\b/);
   });
 });

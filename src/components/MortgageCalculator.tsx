@@ -8,7 +8,7 @@ import { Children, cloneElement, isValidElement, useState, useMemo, useEffect, u
 import { parseMortgageLink } from "@/lib/mortgageLink";
 import {
   MORTGAGE_TERMS as TERMS, SCENARIO_NAME_MAX,
-  encodeShareState, parseInternationalShare, parseRefinanceShare, parseUsShare, readShareState, sharedTab,
+  encodeShareState, hashWithoutSavings, parseInternationalShare, parseRefinanceShare, parseUsShare, readShareState, sharedTab,
   type InternationalShare, type MortgageShare, type MortgageTab, type RefinanceShare, type UsShare,
 } from "@/lib/mortgageShareState";
 import { nonHousingPriceLevel, renovationPlan, stayVsBuy, trueMonthlyCost } from "@/lib/mortgageExtras";
@@ -1032,6 +1032,18 @@ function USTab() {
       restore(s.taxDeductRate, setTaxDeductRate);
       restore(s.emergencyFundMonths, setEmergencyFundMonths);
       restore(s.movingBudget, setMovingBudget);
+      restore(s.sellingCostPct, setSellingCostPct);
+      restore(s.utilities, setUtilities);
+      restore(s.renovationCost, setRenovationCost);
+      restore(s.contingencyPct, setContingencyPct);
+      restore(s.stayState, setStayState);
+      restore(s.stayFiling, setStayFiling);
+      restore(s.stayHousing, setStayHousing);
+      restore(s.stayOtherSpending, setStayOtherSpending);
+      restore(s.stressLevel, setStressLevel);
+      if (s.biweekly !== undefined) setBiweekly(s.biweekly === "true");
+      if (s.appreciationPMI !== undefined) setAppreciationPMI(s.appreciationPMI === "true");
+      if (s.renovationFinanced !== undefined) setRenovationFinanced(s.renovationFinanced === "true");
       restore(s.scenarioNames, setScenarioNames);
       if (s.propertyState) {
         carried.current = { tax: s.propertyTaxRate !== undefined, insurance: s.insurance !== undefined, closing: s.closingCostPct !== undefined };
@@ -1319,12 +1331,14 @@ function USTab() {
   const bestFiveYear  = Math.min(...scenarioData.map(s => s.fiveYearOwnCost));
   const bestBreakEven = Math.min(...scenarioData.map(s => s.breakEvenYears ?? 999));
 
-  // Savings are deliberately not shared.
+  // Savings, and the amount that can be saved each month, are deliberately not shared.
   const shareState: UsShare = {
     tab: "us", propertyState, homePrice, downPct, rate, term: String(term),
     closingCostPct, propertyTaxRate, insurance, hoa, maintenanceRate, extraMonthly,
     grossIncome, otherDebts, monthlyRent, appreciation, rentGrowth, investReturn,
     taxDeductRate, emergencyFundMonths, movingBudget,
+    sellingCostPct, utilities, renovationCost, contingencyPct, stayState, stayFiling, stayHousing, stayOtherSpending, stressLevel,
+    biweekly: biweekly ? "true" : "false", appreciationPMI: appreciationPMI ? "true" : "false", renovationFinanced: renovationFinanced ? "true" : "false",
     scenarioNames,
   };
 
@@ -2592,6 +2606,9 @@ export default function MortgageCalculator() {
   useEffect(() => {
     const tab = sharedTab(readShareState(window.location.hash));
     if (tab) setActiveTab(tab);
+    const clean = hashWithoutSavings(window.location.hash);
+    // After this tick, so Next.js is listening and keeps the shorter address.
+    if (clean) window.setTimeout(() => window.history.replaceState(null, "", window.location.pathname + window.location.search + clean), 0);
   }, []);
 
   const tabs: { id: MortgageTab; label: string; sub: string }[] = [
