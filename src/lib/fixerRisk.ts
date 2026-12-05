@@ -1,4 +1,4 @@
-import { analyze, type FixerInputs } from "./fixerUpper";
+import { analyze, loanFactors, type FixerInputs } from "./fixerUpper";
 
 /**
  * What can go wrong with a fixer-upper, what it takes in cash, and how it compares with buying a finished home or renting it out.
@@ -46,8 +46,10 @@ export const RESERVE_MONTHS = 6;
 
 export function suggestedReserve(i: FixerInputs): number {
   const monthly = nn(i.taxMonthly) + nn(i.insuranceMonthly) + nn(i.utilitiesMonthly) + nn(i.tempHousingMonthly ?? 0);
-  const interest = i.financing === "loan" ? (analyze(i).loanAmount * nn(i.ratePct)) / 100 / 12 : 0;
-  return Math.ceil(((monthly + interest) * RESERVE_MONTHS) / 100) * 100;
+  // The first month's loan payment per dollar: interest alone, or interest and principal when the loan is being repaid.
+  const first = loanFactors(i.ratePct, 1, i.interestOnly, i.termYears);
+  const payment = i.financing === "loan" ? analyze(i).loanAmount * (first.interest + first.principal) : 0;
+  return Math.ceil(((monthly + payment) * RESERVE_MONTHS) / 100) * 100;
 }
 
 export type CashCase = Readonly<{ needed: number; reserve: number; total: number; /** Cash still missing; null when no savings figure was given. */ shortfall: number | null }>;

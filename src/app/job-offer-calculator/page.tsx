@@ -87,7 +87,8 @@ export default function Page() {
               <p className="font-semibold text-slate-900 dark:text-white">The job offer formulas</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Money to spend</strong> = take-home pay − housing, other spending, medical and commuting costs</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Yearly value</strong> = money to spend + your 401(k) contribution + employer retirement and HSA money + stock after tax</p>
-              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">First year</strong> = yearly difference + signing bonus and relocation after tax − your moving cost</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">First year</strong> = the first year&apos;s difference in yearly value + signing bonus and relocation after tax − your moving cost, anything you give up by leaving and any new match not yet yours</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Months to earn back the move</strong> = moving cost and money given up, less the one-time money ÷ the extra money you would have to spend each month</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Break-even salaries</strong> = the offer salary at which the yearly values are equal, and the one at which the money to spend is equal</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Uneven stock</strong> = the four-year average in the yearly value, and each year&apos;s own amount in the first year and the years ahead</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Prorated clawback</strong> = amount covered × months remaining ÷ clawback period</p>

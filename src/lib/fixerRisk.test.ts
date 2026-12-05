@@ -35,6 +35,8 @@ describe("cash on hand", () => {
   it("suggests six months of carrying costs, including interest on a loan", () => {
     expect(suggestedReserve(D)).toBe(4_200);
     expect(suggestedReserve(loan)).toBe(19_000); // 6 x ($700 + $2,460), rounded up to $100
+    // A loan being repaid costs its whole payment each month, not only the interest.
+    expect(suggestedReserve({ ...loan, interestOnly: false, ratePct: 0, termYears: 10 })).toBeGreaterThan(suggestedReserve({ ...loan, ratePct: 0 }));
   });
 
   it("reports the shortfall on plan and in the downside", () => {

@@ -10,6 +10,7 @@ import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
 import ResetButton from "./ResetButton";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { setShared } from "../lib/shareParams";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
 import { estimatedDrivingMiles } from "../lib/cityDistance";
@@ -64,6 +65,13 @@ function InfoTip({ text }: { text: string }) {
     </span>
   );
 }
+
+/** The fields that start out filled in, so that clearing one survives a reload or a shared link. */
+const STARTING: Record<string, string> = {
+  storage: String(D.storageMonths), ship: String(D.carsShipped), drive: String(D.carsDriven), people: String(D.travelers), air: String(D.airfare), help: String(D.loadingHelp),
+  overlap: String(D.overlapMonths), housing: String(D.oldHousingMonthly), lease: String(D.leaseBreakFee), fees: String(D.otherFees), deposits: String(D.deposits), salary: String(D.salary),
+  offd: String(D.unpaidDays.diy), offc: String(D.unpaidDays.container), offf: String(D.unpaidDays.full),
+};
 
 export default function MovingCostCalculator() {
   const hasMounted = useRef(false);
@@ -135,7 +143,7 @@ export default function MovingCostCalculator() {
     if (toCity) qs.set("toCity", toCity);
     qs.set("size", size);
     qs.set("pack", packing ? "1" : "0");
-    for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
+    for (const [key, val] of FIELDS) setShared(qs, key, val, STARTING[key]);
     if (picked) qs.set("method", picked);
     setQS(qs);
   // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.

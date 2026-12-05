@@ -73,10 +73,11 @@ export function StressTest({ input, result, fields, set }: { input: OfferInputs;
           ))}
         </tbody>
       </table>
-      <p className={`mt-2 ${noteCls}`}>Each figure is the offer compared with your job now, which is left unchanged{canTestHealth(input) ? " except in the health case" : ""}. {Number(fields.gap) > 0 ? "The months without pay count living costs and premiums as carrying on, and no unemployment benefits." : ""}{!canTestHealth(input) ? " Add both plans’ out-of-pocket maximums under Advanced to test a bad health year." : ""}</p>
+      <p className={`mt-2 ${noteCls}`}>Each figure is the offer compared with your job now, which is left unchanged{canTestHealth(input) ? " except in the health case" : ""}. {Number(fields.gap) > 0 ? "In the months without pay, salary, bonus and stock stop, living costs and premiums carry on, and no unemployment benefits are counted." : ""}{!canTestHealth(input) ? " Add both plans’ out-of-pocket maximums under Advanced to test a bad health year." : ""}</p>
       <div className="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm leading-6 text-slate-700 dark:border-slate-800 dark:text-slate-300">
         {result.yearlyDifference > 0.5 && <p>New housing could cost about <strong>{money(result.yearlyDifference / 12)} a month more</strong> than entered before the yearly gain is gone{result.spendableDifference > 0.5 && Math.abs(result.spendableDifference - result.yearlyDifference) > 12 ? `, or ${money(result.spendableDifference / 12)} before you would have less to spend` : ""}.</p>}
         <p>Salary and employer contributions: {money(split.now.fixed)} now, {money(split.then.fixed)} in the offer. Bonus and stock, which are not guaranteed: {money(split.now.variable)} now, {money(split.then.variable)} in the offer.</p>
+        {split.now.variable + split.then.variable > 0 && <p>With no bonus or stock in either job, the offer would be <strong>{signedMoney(result.differenceWithoutExtras)} a year</strong>, against {signedMoney(result.yearlyDifference)} as entered.</p>}
       </div>
     </div>
   );

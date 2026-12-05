@@ -10,10 +10,11 @@ import SavedScenariosPanel from "./SavedScenariosPanel";
 import AddToPlan from "./AddToPlan";
 import ResetButton from "./ResetButton";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { setShared } from "../lib/shareParams";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { findCity } from "../lib/cities";
 import StateCityFields, { placeLabel } from "./StateCityFields";
-import { ADVANCED_KEYS, AdvancedSection, BLANK_ADVANCED, Headline, NotInTotals, YearsAhead, advancedJob, type AdvancedFields } from "./JobOfferExtras";
+import { ADVANCED_KEYS, AdvancedSection, BLANK_ADVANCED, Headline, NotInTotals, YearsAhead, advancedJob, paybackText, type AdvancedFields } from "./JobOfferExtras";
 import { DEFAULT_STRESS_FIELDS, OfferShortlist, StressTest, signedMoney, stressSettings, type StressFields } from "./JobStress";
 import { stressTest } from "../lib/jobStress";
 import { SHORTLIST_LIMIT, SHORTLIST_STORAGE_KEY, parseShortlist, sameOffer, type KeptOffer } from "../lib/jobShortlist";
@@ -69,6 +70,10 @@ const toJob = (f: JobFields, fallback: Job): Job => {
 };
 const JOB_KEYS: (keyof JobFields)[] = ["city", "salary", "bonus", "contrib", "rate", "cap", "premium", "housing", ...ADVANCED_KEYS];
 const STRESS_QS: [string, keyof StressFields][] = [["sb", "bonus"], ["sh", "housing"], ["ss", "stock"], ["sm", "gap"]];
+/** The fields that start out filled in, so that clearing one survives a reload or a shared link. */
+const STARTING: Record<string, string> = {
+  other: String(D.otherMonthly), signing: String(D.signingBonus), reloc: String(D.relocationPackage), moving: String(D.movingCost), claw: String(D.clawbackMonths), leave: String(D.leaveAfterMonths),
+};
 
 export default function JobOfferCalculator() {
   const hasMounted = useRef(false);
@@ -126,9 +131,9 @@ export default function JobOfferCalculator() {
   useEffect(() => {
     if (!hasMounted.current) { hasMounted.current = true; return; }
     const qs = new URLSearchParams();
-    for (const [prefix, job] of [["c_", current], ["o_", offer]] as const) for (const k of JOB_KEYS) if (job[k] !== "") qs.set(`${prefix}${k}`, job[k]);
+    for (const [prefix, job, start] of [["c_", current, fieldsFor(D.current)], ["o_", offer, fieldsFor(D.offer)]] as const) for (const k of JOB_KEYS) setShared(qs, `${prefix}${k}`, job[k], start[k]);
     const entries: [string, string][] = [["filing", filing], ["other", other], ["othernew", otherNew], ["signing", signing], ["reloc", reloc], ["reloctax", relocTax], ["moving", moving], ["claw", clawMonths], ["clawtype", clawType], ["clawreloc", clawReloc ? "1" : "0"], ["leave", leave], ["partner", partner], ["forfeit", forfeit], ["hrise", housingRise]];
-    for (const [k, v] of entries) if (v !== "") qs.set(k, v);
+    for (const [k, v] of entries) setShared(qs, k, v, STARTING[k]);
     for (const [k, key] of STRESS_QS) if (stress[key] !== DEFAULT_STRESS_FIELDS[key]) qs.set(k, stress[key]);
     setQS(qs);
   }, [current, offer, filing, other, otherNew, signing, reloc, relocTax, moving, clawMonths, clawType, clawReloc, leave, partner, forfeit, housingRise, stress]);
@@ -198,9 +203,9 @@ export default function JobOfferCalculator() {
   const rows: [string, number, number][] = [
     ["Salary", result.current.salary, result.offer.salary],
     ["Expected bonus", result.current.bonus, result.offer.bonus],
-    ["Employer 401(k) match", result.current.match, result.offer.match],
     ["Health premiums", -result.current.premiums, -result.offer.premiums],
     ["Taxes (federal, payroll, state, local)", -result.current.taxes, -result.offer.taxes],
+    ...(result.current.contribution || result.offer.contribution ? [["401(k) taken out of pay", -result.current.contribution, -result.offer.contribution] as [string, number, number]] : []),
     ["Take-home pay", result.current.takeHome, result.offer.takeHome],
     ["Housing", -result.current.housing, -result.offer.housing],
     ["Other spending", -result.current.other, -result.offer.other],
@@ -208,7 +213,8 @@ export default function JobOfferCalculator() {
     ...(result.current.commute || result.offer.commute ? [["Commuting", -result.current.commute, -result.offer.commute] as [string, number, number]] : []),
     ...(partnerChange ? [["Partner's pay change", 0, partnerChange] as [string, number, number]] : []),
     ["Money left to spend", result.current.leftOver, result.offer.leftOver + partnerChange],
-    ["Your 401(k) plus match", result.current.contribution + result.current.match, result.offer.contribution + result.offer.match],
+    ["Your 401(k) contribution", result.current.contribution, result.offer.contribution],
+    ["Employer 401(k) match", result.current.match, result.offer.match],
     ...(result.current.employerSavings || result.offer.employerSavings ? [["Other employer savings", result.current.employerSavings, result.offer.employerSavings] as [string, number, number]] : []),
     ...(result.current.stock || result.offer.stock ? [["Stock after tax", result.current.stock, result.offer.stock] as [string, number, number]] : []),
     ["Yearly value of the job", result.current.annualValue, result.offer.annualValue + partnerChange],
@@ -221,6 +227,7 @@ export default function JobOfferCalculator() {
     { Metric: "Relocation package after tax", Value: money(result.oneTimes.relocation) },
     { Metric: "Moving cost", Value: money(result.movingCost) },
     { Metric: "First-year difference", Value: signed(result.firstYearDifference) },
+    { Metric: "Moving payback", Value: paybackText(result) },
     { Metric: "Break-even offer salary, same total", Value: money(result.breakEvenSalary) },
     { Metric: "Break-even offer salary, same spending money", Value: money(result.spendableBreakEven) },
     { Metric: "Difference in money to spend, a year", Value: signed(result.spendableDifference) },
@@ -283,7 +290,7 @@ export default function JobOfferCalculator() {
                   <option value="married">Married filing jointly</option>
                 </select>
               </label>
-              {field("Other spending now ($/month)", other, setOther, { tip: "Everything except housing: food, transport, childcare and the rest." })}
+              {field("Other spending now ($/month)", other, setOther, { tip: "Everything except housing: food, transport, childcare and the rest. Leave out any commuting or medical cost you enter under Advanced for either job." })}
               {field("Other spending after the move ($/month)", otherNew, setOtherNew, { placeholder: `${Math.round(scaledOtherSpending(input))} (scaled by prices)`, tip: "Leave blank to scale your current figure by the two places' price levels." })}
               <label className="text-sm">
                 <div className={labelHeadCls}>Change in partner&apos;s take-home pay ($/year)<InfoTip text="Negative if the move costs your partner income, positive if they gain. Enter the after-tax change." /></div>
@@ -291,6 +298,7 @@ export default function JobOfferCalculator() {
               </label>
               {field("Rent rising above inflation (%/year)", housingRise, setHousingRise, { placeholder: "0", tip: "Used for the years ahead." })}
             </div>
+            {[current.commute, offer.commute, current.medical, offer.medical].some((v) => num(v) > 0) && <p className="mt-3 text-xs font-medium leading-5 text-amber-700 dark:text-amber-300">Commuting and medical costs entered under Advanced are counted on their own. Take them out of &quot;Other spending&quot; so they are not counted twice.</p>}
           </div>
           <div className={cardCls}>
             <div className={cardHead}>One-time money and the fine print</div>
@@ -382,17 +390,17 @@ export default function JobOfferCalculator() {
                     [relocTax === "taxable" ? "Relocation package after tax" : "Relocation package you keep", money(result.oneTimes.relocation)],
                     ["Your moving cost", `-${money(result.movingCost)}`],
                     ...(num(forfeit) > 0 ? [["Money you give up by leaving", `-${money(num(forfeit))}`] as const] : []),
-                    ["Yearly difference", signed(result.yearlyDifference)],
+                    ["Difference in the first year's pay and costs", signed(result.firstYearDifference - result.oneTimes.total + result.movingCost + num(forfeit) + result.firstYearUnvested)],
+                    ...(result.firstYearUnvested > 0.5 ? [["New employer match not yet yours", `-${money(result.firstYearUnvested)}`] as const] : []),
                   ] as const).map(([k, v]) => <div key={k} className="flex justify-between gap-3"><span>{k}</span><span className="font-semibold text-slate-900 dark:text-slate-100">{v}</span></div>)}
                   <div className="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">First year compared with staying</span><span className="font-bold text-slate-900 dark:text-slate-100">{signed(result.firstYearDifference)}</span></div>
-                  <div className="flex justify-between gap-3"><span>Costs not covered are recovered</span><span className="font-semibold text-slate-900 dark:text-slate-100">{result.paybackMonths === null ? "Never, on these numbers" : result.paybackMonths === 0 ? "Right away" : `In about ${Math.ceil(result.paybackMonths)} ${Math.ceil(result.paybackMonths) === 1 ? "month" : "months"}`}</span></div>
                 </div>
               </div>
 
               <div className={cardCls}>
                 <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">If you leave early</div>
-                {result.clawbackSchedule.length === 0 ? (
-                  <p className="text-sm text-slate-600 dark:text-slate-300">No clawback period entered, so nothing would have to be repaid.</p>
+                {!result.clawbackSchedule.some((r) => r.repay > 0) ? (
+                  <p className="text-sm text-slate-600 dark:text-slate-300">{result.clawbackSchedule.length === 0 ? "No clawback period entered" : "No signing bonus or covered relocation money entered"}, so nothing would have to be repaid.</p>
                 ) : (
                   <>
                     <p className="mb-3 text-sm leading-6 text-slate-700 dark:text-slate-300">

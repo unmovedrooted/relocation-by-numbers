@@ -71,9 +71,9 @@ export function stressTest(i: OfferInputs, s: StressSettings): StressRow[] {
   }
   const gap = within(Math.round(s.monthsWithoutPay), 12);
   if (gap > 0) {
-    // Pay for the months worked only; living costs and premiums carry on, and unemployment benefits are not counted.
+    // Salary, bonus and stock for the months worked only; living costs and premiums carry on, and unemployment benefits are not counted.
     const worked = (12 - gap) / 12;
-    const offer: Job = { ...i.offer, salary: i.offer.salary * worked, bonus: i.offer.bonus * worked };
+    const offer: Job = { ...cutStock(i.offer, (gap / 12) * 100), salary: i.offer.salary * worked, bonus: i.offer.bonus * worked };
     rows.push(row("gap", `${gap} ${gap === 1 ? "month" : "months"} without the new pay`, withOffer(offer)));
   }
   return rows;

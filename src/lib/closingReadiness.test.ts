@@ -12,7 +12,7 @@ const ready = { cashToClose: 90_000, savings: 120_000, moving: 5_000, setup: 7_0
 
 describe("money left after closing", () => {
   it("subtracts closing, moving and setup from savings and counts months", () => {
-    expect(readiness(ready)).toEqual({ remaining: 18_000, months: 4.5, band: "workable", missing: [] });
+    expect(readiness(ready)).toEqual({ remaining: 18_000, usedPct: 85, months: 4.5, band: "workable", missing: [] });
   });
   it("puts the band edges at three and six months", () => {
     const at = (savings: number) => readiness({ ...ready, savings })!.band;
@@ -24,11 +24,21 @@ describe("money left after closing", () => {
   });
   it("says nothing without savings, and names what was not entered", () => {
     expect(readiness({ ...ready, savings: null })).toBeNull();
-    expect(readiness({ ...ready, moving: null, setup: null, monthlyEssentials: null })).toEqual({ remaining: 30_000, months: null, band: null, missing: ["moving", "setup"] });
+    expect(readiness({ ...ready, moving: null, setup: null, monthlyEssentials: null })).toEqual({ remaining: 30_000, usedPct: 75, months: null, band: null, missing: ["moving", "setup"] });
   });
   it("still reports a shortfall without monthly expenses, and never counts credits as new cash", () => {
     expect(readiness({ ...ready, savings: 50_000, monthlyEssentials: null })!.band).toBe("short");
     expect(readiness({ ...ready, cashToClose: -3_000, moving: 0, setup: 0 })!.remaining).toBe(120_000);
+  });
+});
+
+describe("fees paid before closing", () => {
+  it("narrow the range, stay on the Loan Estimate cash to close, and give no share of savings when short", () => {
+    const plain = closingCosts(base);
+    const paid = closingCosts({ ...base, paidBeforeClosing: 500 });
+    expect(cashRange(paid).high - cashRange(paid).low).toBeCloseTo(cashRange(plain).high - cashRange(plain).low - 250, 6);
+    expect(asLoanEstimate(paid).cashToClose).toBeCloseTo(asLoanEstimate(plain).cashToClose!, 6);
+    expect(readiness({ ...ready, savings: 50_000 })!.usedPct).toBeNull();
   });
 });
 

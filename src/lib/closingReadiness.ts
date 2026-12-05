@@ -22,6 +22,8 @@ export type ReadinessBand = "short" | "thin" | "workable" | "strong";
 
 export type Readiness = Readonly<{
   remaining: number;
+  /** Share of the savings these costs use up, percent; null when they come to more than the savings. */
+  usedPct: number | null;
   /** Months of essential expenses the remaining money covers; null without a monthly figure. */
   months: number | null;
   /** "short" can be known without a monthly figure; the others need one. */
@@ -38,14 +40,17 @@ export function readiness(i: ReadinessInputs): Readiness | null {
   const months = essentials > 0 ? Math.max(0, remaining) / essentials : null;
   const band: ReadinessBand | null = remaining < 0 ? "short" : months === null ? null : months < 3 ? "thin" : months < 6 ? "workable" : "strong";
   const missing = [...(i.moving === null ? ["moving" as const] : []), ...(i.setup === null ? ["setup" as const] : [])];
-  return { remaining, months, band, missing };
+  const savings = nn(i.savings);
+  const usedPct = savings > 0 && remaining >= 0 ? ((savings - remaining) / savings) * 100 : null;
+  return { remaining, usedPct, months, band, missing };
 }
 
 /** How far cash to close moves if every fee and prepaid item came in this much lower or higher. Taxes and credits stay put. */
 export const ESTIMATE_SWING_PCT = 25;
 
 export function cashRange(r: ClosingResult, swingPct: number = ESTIMATE_SWING_PCT): { low: number; high: number } {
-  const swing = ((r.fees + r.prepaids) * nn(swingPct)) / 100;
+  // What is already paid is known, so it does not swing.
+  const swing = (Math.max(0, r.fees + r.prepaids - r.paidEarly) * nn(swingPct)) / 100;
   return { low: r.cashToClose - swing, high: r.cashToClose + swing };
 }
 
@@ -87,7 +92,8 @@ export function asLoanEstimate(r: ClosingResult): Record<LeKey, number | null> {
     totalClosing: r.total + r.prepaids + r.financedFee - r.lenderCredit,
     taxes: r.governmentFees,
     prepaids: r.prepaids,
-    cashToClose: r.cashToClose,
+    // A Loan Estimate does not take off fees you have already paid; the Closing Disclosure does that later.
+    cashToClose: r.cashToClose + r.paidEarly,
     fiveYears: null,
   };
 }

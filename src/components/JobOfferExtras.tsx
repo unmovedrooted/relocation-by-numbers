@@ -66,9 +66,9 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
         {select("Health premiums come out", "pretax", [["", "Before tax"], ["no", "After tax"]])}
         {field("Other employer retirement money ($/year)", fields.pension, set("pension"), { placeholder: "0", tip: "A pension's yearly value if you know it, or a contribution made whether or not you contribute." })}
         {field("Employer HSA contribution ($/year)", fields.hsa, set("hsa"), { placeholder: "0" })}
-        {field("Expected out-of-pocket medical ($/year)", fields.medical, set("medical"), { placeholder: "0", tip: "Deductibles and copays you expect under this plan." })}
+        {field("Expected out-of-pocket medical ($/year)", fields.medical, set("medical"), { placeholder: "0", tip: "Deductibles and copays you expect under this plan. Counted on top of other spending, so leave it out there." })}
         {field("Plan's out-of-pocket maximum ($/year)", fields.oop, set("oop"), { placeholder: "For a bad-year test", tip: "From the benefits summary. Enter it for both jobs to compare a bad health year." })}
-        {field("Commuting cost ($/month)", fields.commute, set("commute"), { placeholder: "0" })}
+        {field("Commuting cost ($/month)", fields.commute, set("commute"), { placeholder: "0", tip: "Counted on top of other spending, so leave commuting out there." })}
         {field("Commuting time (hours a week)", fields.hours, set("hours"), { placeholder: "0" })}
         {field("Paid days off a year", fields.pto, set("pto"), { placeholder: "0" })}
         {isOffer && select("The employer match is yours", "vtype", [["", "At once"], ["cliff", "All at once after some years"], ["graded", "In equal steps over some years"]])}
@@ -77,6 +77,14 @@ export function AdvancedSection({ fields, onChange, field, labelCls, inputCls, i
       </div>
     </Disclosure>
   );
+}
+
+/** How long the move takes to pay for itself in cash, in one sentence. */
+export function paybackText(r: OfferResult): string {
+  if (r.uncoveredCost <= 0) return r.movingCost > 0 || r.uncoveredCost < 0 ? `Moving: the one-time money covers your costs of leaving and moving, with ${money(-r.uncoveredCost)} left over.` : "Moving: no moving cost is entered.";
+  if (r.paybackMonths === null) return `Moving: ${money(r.uncoveredCost)} is not covered by the one-time money, and with no extra money to spend each month you would not earn it back.`;
+  const months = Math.ceil(r.paybackMonths);
+  return `Moving: ${money(r.uncoveredCost)} is not covered by the one-time money. Your extra spending money earns it back in about ${months} ${months === 1 ? "month" : "months"}.`;
 }
 
 export function Headline({ result, offerSalary }: { result: OfferResult; offerSalary: number }) {
@@ -109,7 +117,8 @@ export function Headline({ result, offerSalary }: { result: OfferResult; offerSa
         {tile("Break-even salary, same total", salary(result.breakEvenSalary), "text-slate-900 dark:text-white")}
         {tile("Break-even salary, same spending money", salary(result.spendableBreakEven), "text-slate-900 dark:text-white")}
       </dl>
-      <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">The offer salary entered is {money(offerSalary)}. Of the yearly {signedMoney(total)}: {signedMoney(cash)} to spend, {signedMoney(result.savingsDifference)} savings{Math.abs(result.stockDifference) > 0.5 ? `, ${signedMoney(result.stockDifference)} stock` : ""}.</p>
+      <p className="mt-3 text-sm font-medium leading-6 text-slate-900 dark:text-white">{paybackText(result)}</p>
+      <p className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">The offer salary entered is {money(offerSalary)}. Of the yearly {signedMoney(total)}: {signedMoney(cash)} to spend, {signedMoney(result.savingsDifference)} savings{Math.abs(result.stockDifference) > 0.5 ? `, ${signedMoney(result.stockDifference)} stock` : ""}.</p>
     </div>
   );
 }

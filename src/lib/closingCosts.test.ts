@@ -5,6 +5,25 @@ import { STATES } from "./states";
 const ctx = (place: string, price: number, loan = 0, extra: Partial<TaxContext> = {}): TaxContext => ({ place, price, loan, closingYear: 2026, singleFamily: true, ...extra });
 const amounts = (c: TaxContext) => Object.fromEntries(transferTaxes(c).map((t) => [t.key, Math.round(t.amount * 100) / 100]));
 
+describe("fees already paid before closing", () => {
+  const i: ClosingInputs = {
+    role: "buyer", place: "tx", price: 400_000, loan: 320_000, closingYear: 2026, singleFamily: true, customTransferPct: 0, negotiableSharePct: 0,
+    originationPct: 1, lenderFees: 1_500, titlePct: 0.5, recording: 200, attorney: 0, inspection: 450, taxMonths: 0, insuranceYear: 1_200, commissionPct: 5, otherFees: 0,
+  };
+  it("stay in the total cost and come off what is still brought", () => {
+    const plain = closingCosts(i);
+    const paid = closingCosts({ ...i, paidBeforeClosing: 1_050 });
+    expect(paid.total).toBe(plain.total);
+    expect(paid.cash).toBe(plain.cash);
+    expect(plain.cashToClose - paid.cashToClose).toBeCloseTo(1_050, 6);
+  });
+  it("never exceed the fees and prepaid items, and mean nothing to a seller", () => {
+    const much = closingCosts({ ...i, paidBeforeClosing: 1_000_000 });
+    expect(much.paidEarly).toBeCloseTo(much.fees + much.prepaids, 6);
+    expect(closingCosts({ ...i, role: "seller", paidBeforeClosing: 500 }).paidEarly).toBe(0);
+  });
+});
+
 describe("transfer taxes, hand-calculated", () => {
   it("New York City, $1.2 million with a $960,000 loan", () => {
     expect(amounts(ctx("nyc", 1_200_000, 960_000))).toEqual({ nys: 4_800, rptt: 17_100, mansion: 12_000, mrt: 20_880 });
@@ -25,7 +44,15 @@ describe("transfer taxes, hand-calculated", () => {
   it("New York co-ops carry no mortgage recording tax, and city houses get the small transit exclusion", () => {
     expect(amounts(ctx("nyc", 1_200_000, 960_000, { propertyType: "coop" }))).toEqual({ nys: 4_800, rptt: 17_100, mansion: 12_000 });
     expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "coop" }))).toEqual({ nys: 1_600 });
-    expect(amounts(ctx("nyc", 1_200_000, 960_000, { propertyType: "house" })).mrt).toBe(20_850);
+    // 960,000 x (2.175% - 0.25% the lender pays) = 18,480, less 0.3% of the first 10,000.
+    expect(amounts(ctx("nyc", 1_200_000, 960_000, { propertyType: "house" })).mrt).toBe(18_450);
+  });
+  it("New York houses leave the lender's 0.25% off; a condo keeps the full rate", () => {
+    expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "house" })).mrt).toBe(2_560);
+    expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "townhouse", localPct: 1.3 })).mrt).toBe(3_360);
+    expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "condo" })).mrt).toBe(3_360);
+    expect(amounts(ctx("nyc", 600_000, 400_000, { propertyType: "house" })).mrt).toBe(7_170);
+    expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "house", localPct: 0.2 })).mrt).toBeUndefined();
   });
   it("Washington D.C. steps from 1.1% to 1.45% at $400,000", () => {
     expect(amounts(ctx("dc", 399_000))).toEqual({ "dc-transfer": 4_389, "dc-record": 4_389 });

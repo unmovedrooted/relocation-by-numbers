@@ -33,6 +33,12 @@ describe("job offer stress test", () => {
     const both = { ...one, current: { ...base.current, outOfPocketMax: 2_000 } };
     expect(rowOf(both, "expected")!.yearly - rowOf(both, "health")!.yearly).toBeCloseTo(4_000, 6);
   });
+  it("stops the stock along with the pay", () => {
+    const gap = { ...DEFAULT_STRESS, monthsWithoutPay: 12 };
+    const withStock = rowOf(base, "gap", gap)!;
+    const without = rowOf({ ...base, offer: { ...base.offer, stockAnnual: 0 } }, "gap", gap)!;
+    expect(withStock.yearly).toBeCloseTo(without.yearly, 6);
+  });
   it("costs more the longer the pay stops, and stays finite at a full year", () => {
     const at = (monthsWithoutPay: number) => rowOf(base, "gap", { ...DEFAULT_STRESS, monthsWithoutPay })!.firstYear;
     expect(at(3)).toBeLessThan(rowOf(base, "expected")!.firstYear);

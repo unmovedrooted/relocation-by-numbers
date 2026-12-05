@@ -34,16 +34,19 @@ function Line({ label, value, strong = false, tone = "" }: { label: string; valu
   );
 }
 
-export function CashCard({ cash, available }: { cash: CashPlan; available: number | null }) {
+export function CashCard({ cash, available, peakShort }: { cash: CashPlan; available: number | null; /** Cash missing at the peak while the work runs; null without a draw schedule. */ peakShort: number | null }) {
   const short = cash.downside.shortfall;
+  const atPeak = (peakShort ?? 0) > 0.5;
   const message = available === null
     ? "Enter the cash you have to see whether it covers the project."
     : cash.plan.shortfall! > 0
       ? `You would be about ${money(cash.plan.shortfall)} short even if everything goes to plan.`
-      : short! > 0
-        ? `Your cash covers the plan, but you would be about ${money(short)} short in the combined downside.`
-        : "Your cash covers the plan and the combined downside, with the reserve kept aside.";
-  const tone = available === null ? "" : cash.plan.shortfall! > 0 ? bad : short! > 0 ? "text-amber-700 dark:text-amber-300" : good;
+      : atPeak
+        ? `Your cash covers the plan's total, but you would be about ${money(peakShort)} short at the peak while the work runs.${short! > 0 ? ` In the combined downside you would be about ${money(short)} short.` : ""}`
+        : short! > 0
+          ? `Your cash covers the plan, but you would be about ${money(short)} short in the combined downside.`
+          : "Your cash covers the plan and the combined downside, with the reserve kept aside.";
+  const tone = available === null ? "" : cash.plan.shortfall! > 0 ? bad : atPeak || short! > 0 ? "text-amber-700 dark:text-amber-300" : good;
   return (
     <div className={cardCls}>
       <div className={headCls}>Do you have enough cash to finish it?</div>
@@ -53,7 +56,7 @@ export function CashCard({ cash, available }: { cash: CashPlan; available: numbe
           <tr className="text-slate-500 dark:text-slate-400"><th scope="col" className="py-1.5 pr-1 text-left font-medium"><span className="sr-only">Figure</span></th><th scope="col" className="px-1 py-1.5 text-right font-medium">On plan</th><th scope="col" className="py-1.5 pl-1 text-right font-medium">Combined downside</th></tr>
         </thead>
         <tbody>
-          {([["Cash out of pocket", "needed"], ["Emergency reserve", "reserve"], ["Cash to have", "total"]] as const).map(([label, key]) => (
+          {([["Cash out of pocket", "needed"], ["Project emergency reserve", "reserve"], ["Cash to have", "total"]] as const).map(([label, key]) => (
             <tr key={key} className={`border-t border-slate-100 dark:border-slate-800 ${key === "total" ? "font-semibold text-slate-900 dark:text-slate-100" : ""}`}>
               <th scope="row" className="py-1.5 pr-1 text-left font-medium">{label}</th>
               <td className="px-1 py-1.5 text-right font-semibold">{money(cash.plan[key])}</td>

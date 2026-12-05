@@ -86,7 +86,7 @@ export default function Page() {
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The closing cost formulas</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Closing costs</strong> = transfer and recording taxes + fees</p>
-              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash to close</strong> = down payment + closing costs + prepaids + adjustments − earnest money − seller and lender credits</p>
+              <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Cash to close</strong> = down payment + closing costs + prepaids + adjustments − earnest money and fees already paid − seller and lender credits</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Interest at closing</strong> = loan × rate ÷ 365 × days from closing to the end of the month</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Left after closing</strong> = savings − cash to close − moving costs − immediate repairs and furnishing</p>
               <p className="mt-3"><strong className="font-semibold text-slate-900 dark:text-white">Months covered</strong> = left after closing ÷ essential monthly expenses</p>

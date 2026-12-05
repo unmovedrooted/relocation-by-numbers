@@ -80,10 +80,11 @@ export function ReadinessCard({ cashToClose, fields, set, missingTax }: { cashTo
       )}
       <div aria-live="polite">
         {r === null ? (
-          <p className={`mt-3 ${noteCls}`}>Enter your savings to see what would be left. Do not count the earnest money already paid, or retirement money you do not plan to touch.</p>
+          <p className={`mt-3 ${noteCls}`}>Enter your savings to see what would be left. Do not count money already paid toward the purchase, or retirement money you do not plan to touch.</p>
         ) : (
           <div className="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-300">
             <div className="flex justify-between gap-3"><span className="font-semibold text-slate-900 dark:text-slate-100">Left after closing{fields.moving || fields.setup ? " and moving in" : ""}</span><span className="text-lg font-bold text-slate-900 dark:text-slate-100">{money(r.remaining)}</span></div>
+            {r.usedPct !== null && <div className="flex justify-between gap-3"><span>Share of your savings used</span><span className="font-semibold text-slate-900 dark:text-slate-100">{r.usedPct.toFixed(1)}%</span></div>}
             {r.months !== null && <div className="flex justify-between gap-3"><span>Essential expenses that covers</span><span className="font-semibold text-slate-900 dark:text-slate-100">{monthsText(r.months)}</span></div>}
             {r.band !== null && <p className={`rounded-lg px-3 py-2 text-sm font-semibold ${BANDS[r.band].cls}`}>{BANDS[r.band].text}</p>}
             {r.band === null && <p className={noteCls}>Enter your essential monthly expenses to see how many months that covers.</p>}

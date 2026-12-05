@@ -35,6 +35,7 @@ const cashPurchase: ClosingInputs = {
 
 const RP_2025_32 = { label: "IRS Rev. Proc. 2025-32 and Publication 15 (2026)", url: "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf" };
 const NYC_MRT = { label: "NYC Department of Finance: Mortgage Recording Tax profile, 2024", url: "https://www.nyc.gov/assets/finance/downloads/pdf/reports/reports_mrt/2024-mrt-report.pdf" };
+const NY_LAW_253 = { label: "New York Tax Law 253(1-a)", url: "https://www.nysenate.gov/legislation/laws/TAX/253" };
 const NY_RETT = { label: "New York Department of Taxation and Finance: real estate transfer tax", url: "https://www.tax.ny.gov/bus/transfer/rptidx.htm" };
 
 export const VALIDATION_CASES: readonly ValidationCase[] = [
@@ -180,6 +181,11 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
     working: "$500,000 x 2.175%.", source: NYC_MRT, actual: tax("nyc", 700_000, 500_000, "mrt", { propertyType: "condo" }),
   },
   {
+    id: "close-mrt-house", calculator: "closing-costs", title: "The lender's part of the mortgage tax on a New York City house", inputs: "One-family house with a $600,000 loan", expected: 11_520,
+    working: "$600,000 x (2.175% less the 0.25% the lender must pay) = $11,550, less 0.3% of the first $10,000 ($30).", source: NY_LAW_253,
+    actual: tax("nyc", 750_000, 600_000, "mrt", { propertyType: "house" }),
+  },
+  {
     id: "close-coop", calculator: "closing-costs", title: "No mortgage recording tax on a co-op", inputs: "NYC co-op with an $800,000 loan", expected: 0,
     working: "Mortgages on individual cooperative apartments are not liable for the tax.", source: NYC_MRT, actual: tax("nyc", 1_000_000, 800_000, "mrt", { propertyType: "coop" }),
   },
@@ -211,6 +217,9 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
 
 /** Mistakes found and fixed, newest first. */
 export const CORRECTIONS: readonly { date: string; calculator: string; text: string }[] = [
+  { date: "2026-12-05", calculator: "Closing Costs", text: "Buyers of New York houses and townhouses were charged the whole mortgage recording tax. State law makes the lender pay 0.25% of the loan on property with up to six homes, so those estimates were too high by that amount. Condo estimates still count the full rate, because we could not confirm the rule for a single condo unit." },
+  { date: "2026-12-05", calculator: "Job Offer, Fixer-Upper, Closing Costs and Moving Cost", text: "A field that starts filled in and was then cleared came back with its starting figure after a reload or in a shared link, which changed the result. Cleared fields now stay cleared." },
+  { date: "2026-12-05", calculator: "Job Offer", text: "The months needed to recover moving costs counted retirement savings and stock, which cannot pay a moving bill. It now counts only the extra money you would have to spend. With a vesting schedule, the first-year figure also included employer match that was not yet yours, unlike the years-ahead table; the two now agree." },
   { date: "2026-12-05", calculator: "Closing Costs", text: "Cash purchases and New York co-op purchases were shown property tax collected up front into a lender's escrow. There is no lender escrow without a loan, and a co-op's property tax is paid through its maintenance charge, so neither is added now. Buyers with a loan now also see an estimate for homeowners insurance held in escrow." },
   { date: "2026-12-05", calculator: "Fixer-Upper", text: "In Live in it and Rent it out, the finished value less the total project cost was labelled equity. With a loan or cash in the project those are different figures. It is now labelled value less total cost, and equity (finished value less the loan still owed) is shown separately." },
   { date: "2026-12-04", calculator: "Closing Costs", text: "Buyer estimates for New York outside New York City left out the mortgage recording tax, understating costs by about 1% of the loan or more. It is now included, with a field for your county's rate." },

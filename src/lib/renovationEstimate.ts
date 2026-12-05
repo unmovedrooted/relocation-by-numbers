@@ -20,6 +20,7 @@ export const EXTRA_ITEMS = [
   { key: "basement", label: "Basement" },
   { key: "garage", label: "Garage and outbuildings" },
   { key: "structural", label: "Structural, roof and foundation" },
+  { key: "exterior", label: "Exterior and landscaping" },
   { key: "permits", label: "Design, permits and fees" },
   { key: "other", label: "Anything else" },
 ] as const;

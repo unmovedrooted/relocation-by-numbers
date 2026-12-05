@@ -10,6 +10,7 @@ import AddToPlan from "./AddToPlan";
 import ResetButton from "./ResetButton";
 import SpendingReference from "./SpendingReference";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { setShared } from "../lib/shareParams";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { STATES } from "../lib/states";
 import { locationName as nameOfLocation, typicalPropertyTaxMonthly, typicalPropertyTaxPct } from "../lib/fixerUpperLocation";
@@ -93,6 +94,15 @@ function Row({ label, value, strong = false }: { label: string; value: string; s
     </div>
   );
 }
+
+/** The fields that start out filled in, so that clearing one survives a reload or a shared link. */
+const STARTING: Record<string, string> = {
+  price: String(D.purchasePrice), closing: String(D.closingValue), premium: String(D.premiumPct), reno: String(D.renovationBudget), cont: String(D.contingencyPct),
+  months: String(D.months), tax: String(D.taxMonthly), ins: String(D.insuranceMonthly), util: String(D.utilitiesMonthly), arv: String(D.arv), broker: String(D.brokerPct),
+  transfer: String(D.customTransferPct), target: String(D.targetProfitPct), ltc: String(D.loanToCostPct), rate: String(D.ratePct), pts: String(D.pointsPct), term: String(D.termYears),
+  dep: String(DRAW_DEFAULTS.depositPct), lag: String(DRAW_DEFAULTS.lagMonths), readyc: String(D.closingValue), vac: String(RD.vacancyPct), mgmt: String(RD.managementPct),
+  maint: String(RD.maintenancePct), oth: String(RD.otherMonthly), rltv: String(RD.refiLtvPct), rrate: String(RD.refiRatePct), rterm: String(RD.refiTermYears), rcost: String(RD.refiCostPct),
+};
 
 const blankItems = () => Object.fromEntries(RENOVATION_ITEMS.map((i) => [i.key, ""])) as Record<RenovationItemKey, string>;
 const blankExtras = () => Object.fromEntries(EXTRA_ITEMS.map((i) => [i.key, ""])) as Record<ExtraKey, string>;
@@ -247,7 +257,7 @@ export default function FixerUpperCalculator() {
     if (financing === "loan" && financeRenovation) entries.push(["dep", draws.deposit], ["lag", draws.lag], ["work", draws.work]);
     if (strategy === "keep") entries.push(["temp", temp], ["ready", readyPrice], ["readyc", readyClose]);
     if (strategy === "rent") entries.push(["rent", rent], ["vac", vacancy], ["mgmt", management], ["maint", maintenance], ["oth", otherCost], ["rltv", refiLtv], ["rrate", refiRate], ["rterm", refiTerm], ["rcost", refiCost]);
-    for (const [key, value] of entries) if (value !== "") qs.set(key, value);
+    for (const [key, value] of entries) setShared(qs, key, value, STARTING[key]);
     setQS(qs);
   }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras, reserve, temp, readyPrice, readyClose, rent, vacancy, management, maintenance, otherCost, refiLtv, refiRate, refiTerm, refiCost, ownCase, draws]);
 
@@ -598,7 +608,7 @@ export default function FixerUpperCalculator() {
             <div className={cardHead}>Your cash</div>
             <div className="grid gap-3 sm:grid-cols-2">
               {field("Cash you have for this ($)", savings, setSavings, { placeholder: "Optional", tip: "Stays on this page: it is not added to the link you share." })}
-              {field("Emergency reserve to keep ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "Money kept aside for surprises beyond the contingency. Leave blank to use the suggested figure." })}
+              {field("Project emergency reserve ($)", reserve, setReserve, { placeholder: reserveHint(suggested), tip: "Kept aside for this project, for surprises beyond the contingency. It is not your household emergency fund. Leave blank to use six months of carrying costs and loan payments." })}
             </div>
           </div>
         </div>
@@ -657,7 +667,7 @@ export default function FixerUpperCalculator() {
                 </ul>
               </div>
 
-              <CashCard cash={cash} available={available} />
+              <CashCard cash={cash} available={available} peakShort={schedule && available !== null ? Math.max(0, schedule.peak + reserveKept - available) : null} />
               {schedule && <DrawCard schedule={schedule} fields={draws} set={(k, v) => setDraws((d) => ({ ...d, [k]: v }))} months={input.months} reserve={reserveKept} available={available} />}
               {living && <ReadyCard comparison={ready} price={input.purchasePrice} finishedValue={input.arv} readyPrice={num(readyPrice)} />}
               {rental && <RentalCard rental={rental} />}

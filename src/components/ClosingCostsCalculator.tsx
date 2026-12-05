@@ -11,6 +11,7 @@ import AddToPlan from "./AddToPlan";
 import Disclosure from "./Disclosure";
 import ResetButton from "./ResetButton";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { setShared } from "../lib/shareParams";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { buildMortgageLink } from "../lib/mortgageLink";
 import { BLANK_DEAL, CashToClose, DealCard, type DealFields } from "./ClosingExtras";
@@ -90,9 +91,14 @@ function taxStatusFor(place: string, custom: string): TaxStatus {
   return place in LOCAL_RATES ? "local" : "verified";
 }
 
-const DEAL_TEXT: [string, "points" | "rate" | "date" | "hoa" | "proration" | "earnest" | "sellerCredit" | "lenderCredit"][] = [["pts", "points"], ["irate", "rate"], ["cdate", "date"], ["hoa", "hoa"], ["pro", "proration"], ["earnest", "earnest"], ["scred", "sellerCredit"], ["lcred", "lenderCredit"]];
+const DEAL_TEXT: [string, "points" | "rate" | "date" | "hoa" | "proration" | "earnest" | "paid" | "sellerCredit" | "lenderCredit"][] = [["pts", "points"], ["irate", "rate"], ["cdate", "date"], ["hoa", "hoa"], ["pro", "proration"], ["earnest", "earnest"], ["paid", "paid"], ["scred", "sellerCredit"], ["lcred", "lenderCredit"]];
 
 const DEFAULTS = { role: "buyer" as Role, place: "", price: "400000", loanBuyer: "320000", loanSeller: "200000" };
+/** The fields that start out filled in, so that clearing one survives a reload or a shared link. */
+const STARTING: Record<string, string> = {
+  price: DEFAULTS.price, loan: DEFAULTS.loanBuyer, payoff: DEFAULTS.loanSeller, orig: String(F.originationPct), lender: String(F.lenderFees), recording: String(F.recording),
+  inspection: String(F.inspection), taxm: String(F.taxMonths), ins: String(F.insuranceYear), insm: String(F.insuranceMonths), comm: String(F.commissionPct), other: "0",
+};
 
 const TYPE_LABELS: Record<PropertyType, string> = { house: "Single-family house", townhouse: "Townhouse you own with its land", condo: "Condo", coop: "Co-op apartment" };
 /** Charges particular to a kind of home that no estimate here fills in. */
@@ -192,7 +198,7 @@ export default function ClosingCostsCalculator() {
     if (!deal.vaFirst) qs.set("vafirst", "0");
     if (deal.vaExempt) qs.set("vaex", "1");
     if (!deal.financeFee) qs.set("finfee", "0");
-    for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
+    for (const [key, val] of FIELDS) setShared(qs, key, val, key === "year" ? val : STARTING[key]);
     setQS(qs);
   // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,7 +239,7 @@ export default function ClosingCostsCalculator() {
         ? {
             loanProgram: deal.program, vaFirstUse: deal.vaFirst, vaExempt: deal.vaExempt, financeUpfrontFee: deal.financeFee, pointsPct: num(deal.points),
             ratePct: num(deal.rate), closingDate: deal.date, hoaFees: num(deal.hoa), proration: num(deal.proration), earnestMoney: num(deal.earnest),
-            sellerCredit: num(deal.sellerCredit), lenderCredit: num(deal.lenderCredit),
+            paidBeforeClosing: num(deal.paid), sellerCredit: num(deal.sellerCredit), lenderCredit: num(deal.lenderCredit),
           }
         : {}),
     };
@@ -259,7 +265,7 @@ export default function ClosingCostsCalculator() {
     || insuranceMonths !== String(F.insuranceMonths) || commission !== String(F.commissionPct);
   const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)${missingTax ? ", not counting transfer taxes," : ""}`;
   const answer = buying
-    ? `Buying a ${money(input.price)} home in ${name}, you would bring about ${money(result.cashToClose)} to closing: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance${result.sellerCredit + result.lenderCredit + result.earnestMoney > 0 ? ", less credits and money already paid" : ""}.`
+    ? `Buying a ${money(input.price)} home in ${name}, you would bring about ${money(result.cashToClose)} to closing: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance${result.sellerCredit + result.lenderCredit + result.earnestMoney + result.paidEarly > 0 ? ", less credits and money already paid" : ""}.`
     : result.cash >= 0
       ? `Selling a ${money(input.price)} home in ${name}, you keep about ${money(result.cash)} after ${costShare} and paying off ${money(num(payoff))}.`
       : `Selling a ${money(input.price)} home in ${name} would not cover everything: with ${costShare} and a ${money(num(payoff))} payoff, you would bring about ${money(-result.cash)} to closing.`;
@@ -270,7 +276,7 @@ export default function ClosingCostsCalculator() {
       custom: { label: "transfer tax rate", value: custom }, share: { label: "your tax share", value: share || "default" }, comm: { label: "commission", value: commission },
       title: { label: "title insurance", value: title || "default" }, attorney: { label: "attorney", value: attorney || "default" },
       type: { label: "type of home", value: propertyType }, shift: { label: "who pays the seller's taxes", value: shifted ? "you" : "as usual" },
-      quotes: { label: "title quotes", value: `${titleLender}/${titleOwner}` }, builder: { label: "builder fees", value: newBuild ? builderFees : "" },
+      paid: { label: "fees already paid", value: deal.paid }, quotes: { label: "title quotes", value: `${titleLender}/${titleOwner}` }, builder: { label: "builder fees", value: newBuild ? builderFees : "" },
     },
     [{ label: "closing costs", value: ready ? result.total : null, format: (n) => money(n) }],
   );
@@ -280,7 +286,7 @@ export default function ClosingCostsCalculator() {
     { Metric: "Transfer taxes", Value: TAX_STATUS[taxStatus].label },
     ...result.lines.map((l) => ({ Metric: l.label, Value: money(l.amount) })),
     { Metric: "Closing costs", Value: money(result.total) }, { Metric: "Share of price", Value: `${(result.pctOfPrice * 100).toFixed(2)}%` },
-    ...(buying ? [{ Metric: "Seller credit", Value: money(result.sellerCredit) }, { Metric: "Lender credit", Value: money(result.lenderCredit) }, { Metric: "Earnest money already paid", Value: money(result.earnestMoney) }, { Metric: "Still to bring to closing", Value: money(result.cashToClose) }] : []),
+    ...(buying ? [{ Metric: "Seller credit", Value: money(result.sellerCredit) }, { Metric: "Lender credit", Value: money(result.lenderCredit) }, { Metric: "Earnest money already paid", Value: money(result.earnestMoney) }, { Metric: "Fees already paid before closing", Value: money(result.paidEarly) }, { Metric: "Still to bring to closing", Value: money(result.cashToClose) }] : []),
     { Metric: buying ? "All cash the purchase takes" : "Cash you keep", Value: money(result.cash) },
     ...(left ? [
       { Metric: "Savings you can use", Value: money(num(cushion.savings)) },
@@ -352,6 +358,7 @@ export default function ClosingCostsCalculator() {
                 </select>
               </label>
               {TYPE_PROMPTS[propertyType] && <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">{TYPE_PROMPTS[propertyType]} Enter charges to you under &quot;HOA, condo or co-op fees&quot;.</p>}
+              {buying && isNy && propertyType === "condo" && num(loan) > 0 && <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">On houses of up to six homes, New York makes the lender pay 0.25% of the loan in mortgage recording tax. We could not confirm that for a condo from an official source, so the full rate is counted. Ask your closing attorney.</p>}
               {coop && place !== "" && !isNy && <p className="text-xs leading-5 text-amber-700 sm:col-span-2 dark:text-amber-300">Transfer and recording taxes here follow the rules for real estate. A co-op share sale can be taxed differently; confirm with the closing attorney.</p>}
               {field(buying ? "Purchase price ($)" : "Sale price ($)", price, setPrice)}
               {buying ? field("Loan amount ($)", loan, setLoan, { tip: "Enter 0 if you are paying cash. Mortgage taxes in some places are charged on this." }) : field("Mortgage to pay off ($)", payoff, setPayoff)}

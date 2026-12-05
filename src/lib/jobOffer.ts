@@ -308,10 +308,16 @@ export type OfferResult = Readonly<{
   horizons: readonly Horizon[];
   oneTimes: { signing: number; relocation: number; total: number };
   movingCost: number;
-  /** The yearly difference plus the one-time money, minus what the move costs you. */
+  /** The first year's difference plus the one-time money, minus what the move costs you and any new match not yet yours. */
   firstYearDifference: number;
-  /** Months of the yearly gain needed to recover moving costs not covered by the one-time money; null when it is never recovered. */
+  /** Employer match in the offer that would not yet be yours after one year. */
+  firstYearUnvested: number;
+  /** Moving costs and money given up, less the one-time money; zero or below when that money covers them. */
+  uncoveredCost: number;
+  /** Months of extra spending money needed to recover the uncovered cost; null when there is no extra to recover it from. */
   paybackMonths: number | null;
+  /** The yearly difference with the bonus and company stock taken out of both jobs. */
+  differenceWithoutExtras: number;
   breakEvenSalary: number | null;
   /** Break-even offer salary minus current salary. */
   raiseNeeded: number | null;
@@ -328,15 +334,22 @@ export function evaluateOffer(i: OfferInputs): OfferResult {
   const oneTimes = netOneTimes(i);
   const movingCost = nn(i.movingCost);
   const forfeited = nn(i.forfeitedOnLeaving ?? 0);
-  const uncovered = movingCost + forfeited - oneTimes.total;
-  const paybackMonths = uncovered <= 0 ? 0 : yearlyDifference > 0 ? (uncovered / yearlyDifference) * 12 : null;
+  const spendableDifference = offer.leftOver - current.leftOver + partner;
+  // A moving bill is paid in cash, so only money you can spend recovers it: not retirement money or stock.
+  const uncoveredCost = movingCost + forfeited - oneTimes.total;
+  const paybackMonths = uncoveredCost <= 0 ? 0 : spendableDifference > 0 ? (uncoveredCost / spendableDifference) * 12 : null;
+  const firstOffer = side(inStockYear(i.offer, 0), i.filing, offerOther);
+  const firstCurrent = side(inStockYear(i.current, 0), i.filing, i.otherMonthly);
+  const firstYearUnvested = firstOffer.match * (1 - vestedShare(i.offer.vesting, 1));
+  const fixedPay = (job: Job): Job => ({ ...job, bonus: 0, stockAnnual: 0, stockSchedule: undefined });
+  const differenceWithoutExtras = side(fixedPay(i.offer), i.filing, offerOther).annualValue - side(fixedPay(i.current), i.filing, i.otherMonthly).annualValue + partner;
   const needed = breakEvenSalary(i);
   const period = Math.round(nn(i.clawbackMonths));
   const months = [...new Set([0, 6, 12, 18, 24].filter((m) => m < period))];
   return {
     current, offer, offerOtherMonthly: offerOther, yearlyDifference, oneTimes, movingCost,
-    firstYearDifference: side(inStockYear(i.offer, 0), i.filing, offerOther).annualValue - side(inStockYear(i.current, 0), i.filing, i.otherMonthly).annualValue + partner + oneTimes.total - movingCost - forfeited,
-    spendableDifference: offer.leftOver - current.leftOver + partner,
+    firstYearDifference: firstOffer.annualValue - firstCurrent.annualValue + partner + oneTimes.total - movingCost - forfeited - firstYearUnvested,
+    firstYearUnvested, uncoveredCost, differenceWithoutExtras, spendableDifference,
     savingsDifference: offer.savings - current.savings,
     stockDifference: offer.stock - current.stock,
     spendableBreakEven: breakEvenSalary(i, "leftOver"),

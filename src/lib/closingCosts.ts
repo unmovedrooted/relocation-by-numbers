@@ -81,6 +81,13 @@ export const NYC_SUPPLEMENTAL = [
   { from: 15_000_000, rate: 0.025 }, { from: 20_000_000, rate: 0.0275 }, { from: 25_000_000, rate: 0.029 },
 ] as const;
 
+/**
+ * New York's special additional mortgage recording tax, percent of the loan. On property with up to six homes the lender must pay it
+ * and may not pass it to the borrower (Tax Law 253(1-a)(a), read 2026-12-05). The rates on form MT-15 are totals that include it.
+ * The rule for a single condo unit was not confirmed from an official source, so a condo is charged the full rate.
+ */
+export const NY_LENDER_TAX_PCT = 0.25;
+
 /** Washington's graduated state excise tax is applied to each slice of the price. Thresholds step up for sales from January 1, 2027. */
 export function washingtonReet(price: number, closingYear: number): number {
   const [a, b, c] = closingYear >= 2027 ? [551_000, 1_551_000, 3_051_000] : [525_000, 1_525_000, 3_025_000];
@@ -110,11 +117,13 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
       }
       // Loans on individual co-op apartments do not incur mortgage recording tax (NYC Department of Finance).
       if (loan > 0 && ctx.propertyType !== "coop") {
-        if (nyc) {
-          // One- and two-family houses: the first $10,000 is not subject to the 0.3% transit portion.
-          const exclusion = ctx.propertyType === "house" || ctx.propertyType === "townhouse" ? Math.min(loan, 10_000) * 0.003 : 0;
-          add("mrt", `NYC mortgage recording tax (${loan < 500_000 ? "2.05%" : "2.175%"} of the loan)`, loan * (loan < 500_000 ? 0.0205 : 0.02175) - exclusion, "buyer");
-        } else add("mrt", `New York mortgage recording tax (${nn(localPct)}% of the loan)`, (loan * nn(localPct)) / 100, "buyer");
+        const house = ctx.propertyType === "house" || ctx.propertyType === "townhouse";
+        const total = nyc ? (loan < 500_000 ? 2.05 : 2.175) : nn(localPct);
+        const yours = house ? Math.max(0, Math.round((total - NY_LENDER_TAX_PCT) * 1000) / 1000) : total;
+        // One- and two-family houses in the city: the first $10,000 is not subject to the 0.3% transit portion.
+        const exclusion = nyc && house ? Math.min(loan, 10_000) * 0.003 : 0;
+        const name = nyc ? "NYC mortgage recording tax" : "New York mortgage recording tax";
+        add("mrt", house ? `${name}, your part (${yours}% of the loan; the lender pays another ${NY_LENDER_TAX_PCT}%)` : `${name} (${total}% of the loan)`, (loan * yours) / 100 - exclusion, "buyer");
       }
       break;
     }
@@ -226,6 +235,8 @@ export type ClosingInputs = {
   proration?: number;
   /** Deposit already paid toward the purchase. */
   earnestMoney?: number;
+  /** Fees already paid before closing, such as an inspection or appraisal: part of the cost, but not brought to closing. */
+  paidBeforeClosing?: number;
   /** For a buyer, a credit from the seller; for a seller, the credit given to the buyer. */
   sellerCredit?: number;
   lenderCredit?: number;
@@ -286,8 +297,10 @@ export type ClosingResult = Readonly<{
   pctOfPrice: number;
   /** Buyer: all the money the purchase takes (down payment, costs, prepaids and adjustments, less credits). Seller: what is left. */
   cash: number;
-  /** Buyer: what is still to be brought to closing after the earnest money already paid. Seller: same as cash. */
+  /** Buyer: what is still to be brought to closing after the earnest money and any fees already paid. Seller: same as cash. */
   cashToClose: number;
+  /** Fees already paid before closing, never more than the fees and prepaid items. */
+  paidEarly: number;
   /** The loan including any program fee added to it. */
   loanTotal: number;
   financedFee: number;
@@ -383,6 +396,7 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const sellerCredit = nn(i.sellerCredit ?? 0);
   const lenderCredit = buying ? nn(i.lenderCredit ?? 0) : 0;
   const earnestMoney = buying ? nn(i.earnestMoney ?? 0) : 0;
+  const paidEarly = buying ? Math.min(nn(i.paidBeforeClosing ?? 0), fees + prepaids) : 0;
   const days = prepaidInterestDays(i.closingDate);
   const prepaidInterest = !buying || loan === 0 ? 0 : days !== null && nn(i.ratePct ?? 0) > 0 ? ((loanTotal * nn(i.ratePct!)) / 100 / 365) * days : null;
   const cash = buying ? downPayment + total + prepaids + proration - sellerCredit - lenderCredit : price - total - loan - sellerCredit - proration;
@@ -390,6 +404,6 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
     lines, taxes, fees, prepaids, total, downPayment, filled,
     governmentFees: taxes + (buying ? nn(i.recording) : 0),
     pctOfPrice: price > 0 ? total / price : 0,
-    cash, cashToClose: buying ? cash - earnestMoney : cash, loanTotal, financedFee, prepaidInterest, proration, earnestMoney, sellerCredit, lenderCredit,
+    cash, cashToClose: buying ? cash - earnestMoney - paidEarly : cash, paidEarly, loanTotal, financedFee, prepaidInterest, proration, earnestMoney, sellerCredit, lenderCredit,
   };
 }

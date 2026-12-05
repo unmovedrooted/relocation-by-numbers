@@ -97,7 +97,25 @@ describe("evaluateOffer", () => {
   it("adds one-time money and takes off moving costs in the first year", () => {
     const r = evaluateOffer({ ...flat, movingCost: 9_000 });
     expect(r.firstYearDifference).toBeCloseTo(r.yearlyDifference + r.oneTimes.total - 9_000, 6);
-    expect(r.paybackMonths).toBeCloseTo(((9_000 - r.oneTimes.total) / r.yearlyDifference) * 12, 6);
+    expect(r.paybackMonths).toBeCloseTo(((9_000 - r.oneTimes.total) / r.spendableDifference) * 12, 6);
+    expect(r.uncoveredCost).toBeCloseTo(9_000 - r.oneTimes.total, 6);
+  });
+  it("does not let savings or stock pay a moving bill", () => {
+    const r = evaluateOffer({ ...flat, offer: { ...tx, salary: 90_000, stockAnnual: 60_000 }, signingBonus: 0, relocationPackage: 0, movingCost: 5_000 });
+    expect(r.yearlyDifference).toBeGreaterThan(0);
+    expect(r.spendableDifference).toBeLessThan(0);
+    expect(r.paybackMonths).toBeNull();
+  });
+  it("adds up pay, premiums, tax and 401(k) to take-home pay on both sides", () => {
+    for (const job of [DEFAULT_OFFER.current, DEFAULT_OFFER.offer, { ...DEFAULT_OFFER.offer, k401Type: "roth" as const, premiumsPreTax: false }]) {
+      const s = side(job, "single", 2_000);
+      expect(s.salary + s.bonus - s.premiums - s.taxes - s.contribution).toBeCloseTo(s.takeHome, 4);
+      expect(s.leftOver + s.contribution + s.match + s.employerSavings + s.stock).toBeCloseTo(s.annualValue, 4);
+    }
+  });
+  it("shows the difference with bonus and stock taken out of both jobs", () => {
+    const i = { ...DEFAULT_OFFER, current: { ...DEFAULT_OFFER.current, bonus: 0 }, offer: { ...DEFAULT_OFFER.offer, bonus: 0 } };
+    expect(evaluateOffer({ ...i, offer: { ...i.offer, bonus: 30_000, stockAnnual: 10_000 } }).differenceWithoutExtras).toBeCloseTo(evaluateOffer(i).yearlyDifference, 6);
   });
   it("never recovers moving costs when the offer is worth less each year", () => {
     const r = evaluateOffer({ ...flat, offer: { ...tx, salary: 90_000 }, signingBonus: 0, movingCost: 5_000 });
@@ -195,6 +213,8 @@ describe("the years ahead", () => {
     const free = evaluateOffer(DEFAULT_OFFER);
     expect(free.horizons[0].total - cliff.horizons[0].total).toBeCloseTo(4_000, 4);
     expect(cliff.horizons[1].total).toBeCloseTo(free.horizons[1].total, 4);
+    expect(cliff.firstYearUnvested).toBeCloseTo(4_000, 4);
+    expect(cliff.firstYearDifference).toBeCloseTo(cliff.horizons[0].total, 4);
     const gave = evaluateOffer({ ...DEFAULT_OFFER, forfeitedOnLeaving: 5_000 });
     expect(gave.firstYearDifference).toBeCloseTo(free.firstYearDifference - 5_000, 4);
     expect(gave.horizons[3].total).toBeCloseTo(free.horizons[3].total - 5_000, 4);

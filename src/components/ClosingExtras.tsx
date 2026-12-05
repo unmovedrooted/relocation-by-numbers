@@ -10,8 +10,8 @@ const checkCls = "flex items-start gap-2 text-sm text-slate-700 dark:text-slate-
 
 const money = (n: number) => (!Number.isFinite(n) ? "n/a" : n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0, minimumFractionDigits: 0 }));
 
-export type DealFields = { program: LoanProgram; vaFirst: boolean; vaExempt: boolean; financeFee: boolean; points: string; rate: string; date: string; hoa: string; proration: string; earnest: string; sellerCredit: string; lenderCredit: string };
-export const BLANK_DEAL: DealFields = { program: "conventional", vaFirst: true, vaExempt: false, financeFee: true, points: "", rate: "", date: "", hoa: "", proration: "", earnest: "", sellerCredit: "", lenderCredit: "" };
+export type DealFields = { program: LoanProgram; vaFirst: boolean; vaExempt: boolean; financeFee: boolean; points: string; rate: string; date: string; hoa: string; proration: string; earnest: string; paid: string; sellerCredit: string; lenderCredit: string };
+export const BLANK_DEAL: DealFields = { program: "conventional", vaFirst: true, vaExempt: false, financeFee: true, points: "", rate: "", date: "", hoa: "", proration: "", earnest: "", paid: "", sellerCredit: "", lenderCredit: "" };
 
 type FieldFn = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => React.ReactNode;
 
@@ -25,7 +25,7 @@ export function DealCard({ buying, deal, set, field, labelCls, inputCls, price, 
   price: number;
   loan: number;
 }) {
-  const text = (key: "points" | "rate" | "hoa" | "earnest" | "sellerCredit" | "lenderCredit") => (v: string) => set(key, v);
+  const text = (key: "points" | "rate" | "hoa" | "earnest" | "paid" | "sellerCredit" | "lenderCredit") => (v: string) => set(key, v);
   const signedField = (label: string, tip: string) => (
     <label className="text-sm">
       <div className={labelCls}>{label}</div>
@@ -77,9 +77,10 @@ export function DealCard({ buying, deal, set, field, labelCls, inputCls, price, 
           {field("HOA, condo or co-op fees ($)", deal.hoa, text("hoa"), { placeholder: "0", tip: "Transfer, application, capital contribution and move-in fees." })}
         </div>
       </div>
-      <Disclosure className={cardCls} startOpen={deal.earnest !== "" || deal.sellerCredit !== "" || deal.lenderCredit !== "" || deal.proration !== ""} summary="Already paid, credits and adjustments (optional)">
+      <Disclosure className={cardCls} startOpen={deal.earnest !== "" || deal.paid !== "" || deal.sellerCredit !== "" || deal.lenderCredit !== "" || deal.proration !== ""} summary="Already paid, credits and adjustments (optional)">
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {field("Earnest money already paid ($)", deal.earnest, text("earnest"), { placeholder: "0" })}
+          {field("Fees already paid before closing ($)", deal.paid, text("paid"), { placeholder: "0", tip: "For example an inspection or appraisal you have paid. It stays in your total cost but comes off what you still bring." })}
           {field("Seller credit ($)", deal.sellerCredit, text("sellerCredit"), { placeholder: "0", tip: "Money the seller gives toward your costs. Loan programs limit how much." })}
           {field("Lender credit ($)", deal.lenderCredit, text("lenderCredit"), { placeholder: "0", tip: "Often given in exchange for a higher rate." })}
           {signedField("Tax and fee adjustment you owe ($)", "Taxes or dues the seller paid ahead. Enter a negative number if the seller owes you.")}
@@ -98,6 +99,7 @@ export function CashToClose({ result, hasLoan }: { result: ClosingResult; hasLoa
     ...(result.sellerCredit ? [["Seller credit", -result.sellerCredit] as [string, number]] : []),
     ...(result.lenderCredit ? [["Lender credit", -result.lenderCredit] as [string, number]] : []),
     ...(result.earnestMoney ? [["Earnest money already paid", -result.earnestMoney] as [string, number]] : []),
+    ...(result.paidEarly ? [["Fees already paid before closing", -result.paidEarly] as [string, number]] : []),
   ];
   const credits = result.sellerCredit + result.lenderCredit;
   const range = cashRange(result);
@@ -108,7 +110,7 @@ export function CashToClose({ result, hasLoan }: { result: ClosingResult; hasLoa
       <div className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
         {rows.map(([label, value]) => <div key={label} className="flex justify-between gap-3"><span>{label}</span><span className="font-semibold text-slate-900 dark:text-slate-100">{value < 0 ? `-${money(-value)}` : money(value)}</span></div>)}
         <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Still to bring to closing</span><span className="text-lg font-bold text-slate-900 dark:text-slate-100">{signed(result.cashToClose)}</span></div>
-        {result.earnestMoney > 0 && <div className="flex justify-between gap-3 text-xs"><span>All the cash the purchase takes, with the earnest money</span><span className="font-semibold">{money(result.cash)}</span></div>}
+        {result.earnestMoney + result.paidEarly > 0 && <div className="flex justify-between gap-3 text-xs"><span>All the cash the purchase takes, including what you have paid</span><span className="font-semibold">{money(result.cash)}</span></div>}
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-400">If fees and prepaid items came in {ESTIMATE_SWING_PCT}% lower or higher, with taxes unchanged: <span className="whitespace-nowrap font-semibold">{signed(range.low)}</span> to <span className="whitespace-nowrap font-semibold">{signed(range.high)}</span>.</p>
       {result.financedFee > 0 && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{money(result.financedFee)} of program fee is added to the loan, which becomes {money(result.loanTotal)}. You repay it with interest.</p>}
