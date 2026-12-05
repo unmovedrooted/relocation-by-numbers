@@ -157,6 +157,12 @@ export const sections: HubSection[] = [
           "Rental truck, container or movers: the true cost of moving, including the costs people forget.",
       },
       {
+        href: "/job-offer-calculator",
+        title: "Job Offer Relocation Calculator",
+        description:
+          "Is the out-of-state offer worth it? Two packages after taxes and cost of living, with the break-even raise and clawback risk.",
+      },
+      {
         href: "/rent-vs-buy-calculator",
         title: "Rent vs. Buy Calculator",
         description:

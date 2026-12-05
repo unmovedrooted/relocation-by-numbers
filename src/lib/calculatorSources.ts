@@ -25,6 +25,7 @@ const NYS_TRANSFER: SourceRef = { label: "New York State Department of Taxation 
 const EIA_GAS: SourceRef = { label: "U.S. Energy Information Administration: weekly U.S. regular gasoline price (week of November 30, 2026)", url: "https://www.eia.gov/petroleum/gasdiesel/" };
 const GSA_PERDIEM: SourceRef = { label: "General Services Administration: fiscal 2027 federal per diem rates (Federal Register, September 10, 2026)", url: "https://www.federalregister.gov/documents/2026/09/10/2026-18439/maximum-per-diem-reimbursement-rates-for-the-continental-united-states-conus" };
 const PUB_15B: SourceRef = { label: "IRS Publication 15-B (2026): moving expense reimbursements", url: "https://www.irs.gov/publications/p15b" };
+const PUB_525: SourceRef = { label: "IRS Publication 525: taxable income, including repayments of amounts taxed in an earlier year", url: "https://www.irs.gov/publications/p525" };
 const PUB_936: SourceRef = { label: "IRS Publication 936: Home Mortgage Interest Deduction (not modeled here)", url: "https://www.irs.gov/publications/p936" };
 const STATE_SOURCES_LINK: SourceRef = { label: "State income tax rules: the state agency or legislature documents listed by state", url: "/methodology#state-sources" };
 const LOCAL_SOURCES_LINK: SourceRef = { label: "Local income taxes modeled and their sources", url: "/methodology#tax-year-and-sources" };
@@ -147,6 +148,9 @@ export const CALCULATOR_INFO: Readonly<Record<string, CalculatorInfo>> = Object.
   "/moving-cost-calculator": { name: "Moving Cost Calculator", taxDriven: false, reviewedOn: "2026-12-04", sources: [EIA_GAS, GSA_PERDIEM, PUB_15B],
     notes: ["Truck, container and mover prices are planning estimates set by this site from home size and distance; no agency publishes them. Fuel and travel rates come from the sources above."],
     exclusions: ["It is not a quote: company prices change with date, season, route and what you own.", "Driving distance is the figure you enter; tolls, parking permits, stairs or long-carry fees and insurance beyond basic coverage are not included.", "Only moves within the United States are modeled."] },
+  "/job-offer-calculator": { name: "Job Offer Relocation Calculator", taxDriven: true, reviewedOn: "2026-12-04", sources: [RP_2025_32, PUB_15, PUB_15B, PUB_525, CENSUS_ACS, BEA_RPP, STATE_SOURCES_LINK],
+    notes: ["Taxes are the estimated annual liability where you would live, from the same engine as the paycheck calculator. City rent and price levels come from the Census Bureau and the Bureau of Economic Analysis."],
+    exclusions: ["Equity grants, pensions, other benefits, commute costs and a partner's income are not included.", "Health premiums are treated as pre-tax for all taxes; a few states treat some benefits differently.", "Any deduction or credit for repaying a bonus in a later year is not counted.", "A year lived in two states is not modeled: each job is taxed for a full year in its own state."] },
   "/rent-vs-buy-calculator": { name: "Rent vs. Buy Calculator", taxDriven: false, sources: [CENSUS_ACS, BEA_RPP, CFPB_PMI, PUB_936], notes: [HOUSING_NOTE],
     exclusions: ["Does not model income-tax effects (mortgage-interest or SALT deductions, investment taxes), PMI or moving costs.", "Results are highly sensitive to the appreciation and investment-return assumptions."] },
   "/housing-affordability-calculator": { name: "Housing Affordability", taxDriven: false, sources: [CENSUS_ACS, BEA_RPP, CFPB_PMI], notes: [HOUSING_NOTE],

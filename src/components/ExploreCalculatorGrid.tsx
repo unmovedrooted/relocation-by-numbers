@@ -24,6 +24,7 @@ const CALCULATORS: Calc[] = [
   // Housing
   { href: "/fixer-upper-calculator", title: "Fixer-Upper Calculator", desc: "The all-in cost of a house that needs work, the break-even price and the most you should offer.", cat: "Housing" },
   { href: "/moving-cost-calculator", title: "Moving Cost Calculator", desc: "Rental truck, container or movers: the true cost of moving, including the costs people forget.", cat: "Relocation" },
+  { href: "/job-offer-calculator", title: "Job Offer Relocation Calculator", desc: "Is the out-of-state offer worth it? Two packages after taxes and cost of living, with the break-even raise and clawback risk.", cat: "Relocation" },
   { href: "/mortgage-calculator", title: "Mortgage Calculator", desc: "Monthly payment, cash to close, DTI, rent-vs-buy break-even, and amortization.", cat: "Housing" },
   { href: "/rent-vs-buy-calculator", title: "Rent vs. Buy Calculator", desc: "Compare buying vs. renting-and-investing by net worth, with a break-even year.", cat: "Housing" },
   { href: "/housing-affordability-calculator", title: "Housing Affordability", desc: "How much rent or house can you afford? 30% rent rule and 28/36 DTI guidelines.", cat: "Housing" },
