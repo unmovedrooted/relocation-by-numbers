@@ -9,8 +9,8 @@ import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
-import { citiesForState, findCity } from "../lib/cities";
-import { STATES, type StateCode } from "../lib/states";
+import { findCity } from "../lib/cities";
+import StateCityFields, { placeLabel } from "./StateCityFields";
 import type { FilingStatus } from "../lib/tax";
 import { TAX_YEAR } from "../lib/taxYear2026";
 import { DEFAULT_OFFER as D, evaluateOffer, scaledOtherSpending, typicalRent, type Job, type OfferInputs } from "../lib/jobOffer";
@@ -50,10 +50,6 @@ function InfoTip({ text }: { text: string }) {
     </span>
   );
 }
-
-const stateName = (code: string) => STATES.find((s) => s.code === code)?.name ?? code.toUpperCase();
-/** The "other-xx" entries stand for anywhere in the state that is not listed; they use statewide rent and prices. */
-const isElsewhere = (cityId: string) => cityId.startsWith("other-");
 
 type JobFields = { city: string; salary: string; bonus: string; contrib: string; rate: string; cap: string; premium: string; housing: string };
 const fieldsFor = (j: Job): JobFields => ({ city: j.cityId, salary: String(j.salary), bonus: String(j.bonus), contrib: String(j.contribPct), rate: String(j.matchRatePct), cap: String(j.matchCapPct), premium: String(j.premiumMonthly), housing: "" });
@@ -126,7 +122,7 @@ export default function JobOfferCalculator() {
 
   const ready = input.current.salary > 0 && input.offer.salary > 0;
   const better = result.yearlyDifference >= 0;
-  const name = (j: Job) => { const c = findCity(j.cityId); return c && !isElsewhere(c.id) ? `${c.name}, ${c.state.toUpperCase()}` : `elsewhere in ${stateName(c?.state ?? j.state)}`; };
+  const name = (j: Job) => placeLabel(j.cityId) || j.state.toUpperCase();
   const answer = `Each year the offer is worth about ${money(Math.abs(result.yearlyDifference))} ${better ? "more" : "less"} than your job now, after taxes, premiums and living costs. In the first year, with the one-time money and moving costs, it comes out ${money(Math.abs(result.firstYearDifference))} ${result.firstYearDifference >= 0 ? "ahead" : "behind"}.`;
   const breakEvenText = result.breakEvenSalary === null || result.raiseNeeded === null
     ? "No salary in range makes the offer match your current job with these costs."
@@ -157,13 +153,6 @@ export default function JobOfferCalculator() {
     ["Your 401(k) plus match", result.current.contribution + result.current.match, result.offer.contribution + result.offer.match],
     ["Yearly value of the job", result.current.annualValue, result.offer.annualValue],
   ];
-
-  // The moving cost calculator lists named cities only, so "somewhere else" is left for the visitor to pick there.
-  const movingHref = `/moving-cost-calculator?${new URLSearchParams([
-    ...(isElsewhere(input.current.cityId) ? [] : [["fromCity", input.current.cityId]]),
-    ...(isElsewhere(input.offer.cityId) ? [] : [["toCity", input.offer.cityId]]),
-    ["salary", String(Math.round(input.current.salary))],
-  ])}`;
 
   const exportRows: CsvRow[] = [
     { Metric: "Current job", Value: name(input.current) }, { Metric: "Offer", Value: name(input.offer) },
@@ -197,25 +186,14 @@ export default function JobOfferCalculator() {
       <div className={cardCls}>
         <div className={cardHead}>{title}</div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm">
-            <div className={labelHeadCls}>State</div>
-            <select className={inputCls} value={job.state} onChange={(e) => set("city")(citiesForState(e.target.value as StateCode)[0]?.id ?? `other-${e.target.value}`)}>
-              {STATES.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-            </select>
-          </label>
-          <label className="text-sm">
-            <div className={labelHeadCls}>City</div>
-            <select className={inputCls} value={f.city} onChange={(e) => set("city")(e.target.value)}>
-              {citiesForState(job.state).map((c) => <option key={c.id} value={c.id}>{isElsewhere(c.id) ? "Somewhere else in the state" : c.name}</option>)}
-            </select>
-          </label>
+          <StateCityFields cityId={job.cityId} onChange={set("city")} labelCls={labelHeadCls} selectCls={inputCls} />
           {field("Salary ($/year)", f.salary, set("salary"))}
           {field("Annual bonus ($)", f.bonus, set("bonus"), { tip: "The bonus you can realistically expect, not the maximum." })}
           {field("Your 401(k) contribution (%)", f.contrib, set("contrib"))}
           {field("Employer match (% of yours)", f.rate, set("rate"), { tip: "For '50% of the first 6%', enter 50 here and 6 in the next box. For 'dollar for dollar up to 4%', enter 100 and 4." })}
           {field("Match applies up to (% of salary)", f.cap, set("cap"))}
           {field("Your health premium ($/month)", f.premium, set("premium"), { tip: "Your share, assumed to come out of pay before tax." })}
-          {field("Rent or mortgage ($/month)", f.housing, set("housing"), { placeholder: `${typicalRent(job.state, job.cityId)} (typical rent)`, tip: "Leave blank to use the Census median rent for the city, or for the state if you chose somewhere else." })}
+          {field("Rent or mortgage ($/month)", f.housing, set("housing"), { placeholder: `${typicalRent(job.state, job.cityId)} (typical rent)`, tip: "Leave blank to use the Census median rent for the city, or for the state if you chose elsewhere." })}
         </div>
       </div>
     );
@@ -354,7 +332,7 @@ export default function JobOfferCalculator() {
 
               <div data-next-step className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-sm text-slate-700 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-slate-300">
                 <p><span className="font-semibold text-slate-900 dark:text-white">Next: check the moving cost.</span> Compare a rental truck, a container and movers for this route.</p>
-                <Link href={movingHref} className="mt-3 inline-flex items-center rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700">
+                <Link href={`/moving-cost-calculator?fromCity=${input.current.cityId}&toCity=${input.offer.cityId}&salary=${Math.round(input.current.salary)}`} className="mt-3 inline-flex items-center rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700">
                   Estimate the move →
                 </Link>
               </div>

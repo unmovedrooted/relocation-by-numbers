@@ -9,7 +9,8 @@ import MobileResultBar from "./MobileResultBar";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
-import { CITIES, findCity } from "../lib/cities";
+import { findCity } from "../lib/cities";
+import StateCityFields, { placeLabel } from "./StateCityFields";
 import {
   DEFAULT_MOVING as D,
   GAS_PRICE,
@@ -60,12 +61,6 @@ function InfoTip({ text }: { text: string }) {
     </span>
   );
 }
-
-const CITY_OPTIONS = CITIES.filter((c) => !c.id.startsWith("other-")).sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
-const cityLabel = (id: string) => {
-  const c = findCity(id);
-  return c ? `${c.name}, ${c.state.toUpperCase()}` : "";
-};
 
 export default function MovingCostCalculator() {
   const hasMounted = useRef(false);
@@ -158,7 +153,7 @@ export default function MovingCostCalculator() {
   const shown = result.methods.find((m) => m.method === picked) ?? result.cheapest;
   const info = (m: Method) => METHODS.find((x) => x.value === m)!;
   const spread = result.priciest.trueCost - result.cheapest.trueCost;
-  const route = fromCity && toCity ? `${cityLabel(fromCity)} to ${cityLabel(toCity)}` : `a ${Math.round(input.miles).toLocaleString("en-US")} mile move`;
+  const route = fromCity && toCity ? `${placeLabel(fromCity)} to ${placeLabel(toCity)}` : `a ${Math.round(input.miles).toLocaleString("en-US")} mile move`;
   const answer = `For ${route}, the cheapest option is the ${info(result.cheapest.method).short.toLowerCase()} at about ${money(result.cheapest.trueCost)} true cost, ${money(spread)} less than the most expensive option.`;
   const handoff = relocationLink(input, shown, {
     fromState: findCity(fromCity)?.state, fromCity: fromCity || undefined, toState: findCity(toCity)?.state, toCity: toCity || undefined,
@@ -206,16 +201,6 @@ export default function MovingCostCalculator() {
       <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
     </label>
   );
-  const citySelect = (label: string, value: string, setter: (v: string) => void) => (
-    <label className="text-sm">
-      <div className={labelHeadCls}>{label}</div>
-      <select className={inputCls} value={value} onChange={(e) => setter(e.target.value)}>
-        <option value="">Choose a city (optional)</option>
-        {CITY_OPTIONS.map((c) => <option key={c.id} value={c.id}>{c.state.toUpperCase()}: {c.name}</option>)}
-      </select>
-    </label>
-  );
-
   return (
     <div className="text-slate-900 dark:text-slate-100">
       <MobileResultBar targetId="moving-results" summary={inputsReady ? `${info(result.cheapest.method).short}: ${money(result.cheapest.trueCost)} true cost` : null} />
@@ -225,8 +210,8 @@ export default function MovingCostCalculator() {
           <div className={cardCls}>
             <div className={cardHead}>Your move</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {citySelect("Moving from", fromCity, setFromCity)}
-              {citySelect("Moving to", toCity, setToCity)}
+              <StateCityFields stateText="Moving from: state" cityText="Moving from: city" cityId={fromCity} onChange={setFromCity} optional labelCls={labelHeadCls} selectCls={inputCls} />
+              <StateCityFields stateText="Moving to: state" cityText="Moving to: city" cityId={toCity} onChange={setToCity} optional labelCls={labelHeadCls} selectCls={inputCls} />
               {field("Driving distance (miles)", miles, setMiles, { tip: "Look up the driving distance in any map app. The cities above label your result and carry into the relocation calculator; they do not set the distance." })}
               <label className="text-sm">
                 <div className={labelHeadCls}>Home size</div>
