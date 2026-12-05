@@ -3,6 +3,8 @@ import Script from "next/script";
 import Link from "next/link";
 import JobOfferCalculator from "@/components/JobOfferCalculator";
 import CalculatorSources from "@/components/CalculatorSources";
+import WorkedExampleCard from "@/components/WorkedExampleCard";
+import { jobExample } from "@/lib/workedExamples";
 
 const SITE_URL = "https://www.relocationbynumbers.com";
 const PAGE_PATH = "/job-offer-calculator";
@@ -71,6 +73,8 @@ export default function Page() {
 
         <section className="mx-auto max-w-5xl space-y-10 px-4 pb-12 sm:px-6">
           <JobOfferCalculator />
+
+          <WorkedExampleCard example={jobExample()} />
 
           <section aria-labelledby="how-heading" className="rounded-2xl bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.10)] ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
             <h2 id="how-heading" className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">How it works</h2>
