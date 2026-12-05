@@ -131,6 +131,12 @@ export default function PrivacyPage() {
             Analytics, it removes those values and keeps only the page path and any campaign tags. This does not change what advertising
             providers or other third parties may read under their own policies.
           </p>
+
+          <p>
+            Calculations run in your browser, and nothing is saved to an account. The page address is different: when you open, reload or
+            follow a link that carries your inputs, your browser requests that address from our web host, which may record it in its
+            server logs. Your browser history also keeps it.
+          </p>
         </div>
       </section>
 

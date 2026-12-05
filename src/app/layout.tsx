@@ -192,7 +192,7 @@ export default function RootLayout({
             <main className="flex-1">{children}</main>
 
             <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-              Private by design: your calculator inputs are processed in your browser and are never sent to or stored on our servers.
+              Your calculations run in your browser. Many calculators keep your inputs in the page address so you can share a scenario; opening or reloading such a link sends that address to our web host.
             </div>
           </div>
         </ThemeProvider>

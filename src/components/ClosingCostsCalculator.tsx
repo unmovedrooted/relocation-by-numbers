@@ -23,6 +23,7 @@ import {
   transferTaxes,
   type ClosingInputs,
   type CostLine,
+  type PropertyType,
   type Role,
 } from "../lib/closingCosts";
 
@@ -69,6 +70,21 @@ const PLACE_OPTIONS = [
   return byState !== 0 ? byState : Number(a.value !== a.state) - Number(b.value !== b.state);
 });
 
+type TaxStatus = "verified" | "local" | "none" | "yours" | "unknown";
+const TAX_STATUS: Record<TaxStatus, { label: string; cls: string }> = {
+  verified: { label: "from official sources", cls: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" },
+  local: { label: "state part from official sources, check the local rate", cls: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200" },
+  none: { label: "no state transfer tax, per official sources", cls: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" },
+  yours: { label: "your rate, not checked by us", cls: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
+  unknown: { label: "not included, rate unknown", cls: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
+};
+/** What the visitor should believe about the transfer tax line for a place. */
+function taxStatusFor(place: string, custom: string): TaxStatus {
+  if (!FILLED_PLACES.includes(place)) return custom.trim() === "" ? "unknown" : "yours";
+  if (place in NO_TAX_NOTES) return "none";
+  return place in LOCAL_RATES ? "local" : "verified";
+}
+
 const DEFAULTS = { role: "buyer" as Role, place: "", price: "400000", loanBuyer: "320000", loanSeller: "200000" };
 
 export default function ClosingCostsCalculator() {
@@ -83,7 +99,9 @@ export default function ClosingCostsCalculator() {
   // Blank means the starting figure for the place.
   const [local, setLocal] = useState("");
   const [homeowner, setHomeowner] = useState(true);
-  const [custom, setCustom] = useState("0");
+  const [propertyType, setPropertyType] = useState<PropertyType>("house");
+  // Blank means the visitor has not told us the rate; typing 0 says there is none.
+  const [custom, setCustom] = useState("");
   const [share, setShare] = useState("");
   const [origination, setOrigination] = useState(String(F.originationPct));
   const [lenderFees, setLenderFees] = useState(String(F.lenderFees));
@@ -99,7 +117,7 @@ export default function ClosingCostsCalculator() {
 
   const FIELDS: [string, string, (v: string) => void][] = [
     ["price", price, setPrice], ["loan", loan, setLoan], ["payoff", payoff, setPayoff], ["year", year, setYear], ["local", local, setLocal],
-    ["custom", custom, setCustom], ["share", share, setShare], ["orig", origination, setOrigination], ["lender", lenderFees, setLenderFees],
+    ["xfer", custom, setCustom], ["share", share, setShare], ["orig", origination, setOrigination], ["lender", lenderFees, setLenderFees],
     ["title", title, setTitle], ["recording", recording, setRecording], ["attorney", attorney, setAttorney], ["inspection", inspection, setInspection],
     ["taxm", taxMonths, setTaxMonths], ["ins", insurance, setInsurance], ["comm", commission, setCommission], ["other", otherFees, setOtherFees],
   ];
@@ -112,10 +130,13 @@ export default function ClosingCostsCalculator() {
       const v = qs.get(key);
       if (v !== null) setter(v);
     }
+    // Older links carried "custom=0" before anyone had typed a rate, so only a real rate is taken from them.
+    const old = qs.get("custom"); if (old !== null && Number(old) > 0) setCustom(old);
     const r = qs.get("role"); if (r === "buyer" || r === "seller") setRole(r);
     const p = qs.get("place"); if (p && placeName(p)) setPlace(p);
     const sf = qs.get("sf"); if (sf === "0" || sf === "1") setSingleFamily(sf === "1");
     const home = qs.get("home"); if (home === "0" || home === "1") setHomeowner(home === "1");
+    const type = qs.get("type"); if (type === "house" || type === "condo" || type === "coop") setPropertyType(type);
   // Hydration runs once, on arrival.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -128,15 +149,18 @@ export default function ClosingCostsCalculator() {
     if (place) qs.set("place", place);
     qs.set("sf", singleFamily ? "1" : "0");
     if (!homeowner) qs.set("home", "0");
+    if (propertyType !== "house") qs.set("type", propertyType);
     for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
     setQS(qs);
   // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, place, singleFamily, homeowner, fieldKey]);
+  }, [role, place, singleFamily, homeowner, propertyType, fieldKey]);
 
   const buying = role === "buyer";
   const isNy = place === "ny" || place === "nyc";
-  const titleDefault = buying ? F.titleBuyerPct : F.titleSellerPct;
+  const coop = isNy && propertyType === "coop";
+  // A co-op sale transfers shares rather than the building, so no title insurance is assumed for one.
+  const titleDefault = coop ? 0 : buying ? F.titleBuyerPct : F.titleSellerPct;
   const attorneyDefault = isNy ? F.attorneyNy : F.attorney;
   // Where the law names no single payer, each place has a starting split that the visitor can change.
   const defaultShare = (side: Role) => (side === "buyer" ? startingBuyerShare(place) : 100 - startingBuyerShare(place));
@@ -150,11 +174,11 @@ export default function ClosingCostsCalculator() {
     return {
       role: side, place, price: num(price),
       loan: !mine && side === "buyer" ? num(price) * 0.8 : side === "buyer" ? num(loan) : num(payoff),
-      closingYear: num(year), singleFamily, localPct, homeowner,
+      closingYear: num(year), singleFamily, localPct, homeowner, propertyType: isNy ? propertyType : undefined,
       customTransferPct: mine ? num(custom) : 0,
       negotiableSharePct: mine ? myShare : 100 - myShare,
       originationPct: num(origination), lenderFees: num(lenderFees),
-      titlePct: mine && title !== "" ? num(title) : side === "buyer" ? F.titleBuyerPct : F.titleSellerPct,
+      titlePct: mine && title !== "" ? num(title) : coop ? 0 : side === "buyer" ? F.titleBuyerPct : F.titleSellerPct,
       recording: num(recording), attorney: mine && attorney !== "" ? num(attorney) : attorneyDefault,
       inspection: num(inspection), taxMonths: num(taxMonths), insuranceYear: num(insurance), commissionPct: num(commission),
       otherFees: mine ? num(otherFees) : 0,
@@ -170,8 +194,10 @@ export default function ClosingCostsCalculator() {
   const ready = input.price > 0 && place !== "";
   const name = placeName(place) ?? "your state";
   const filled = FILLED_PLACES.includes(place);
+  const taxStatus = taxStatusFor(place, custom);
+  const missingTax = taxStatus === "unknown";
   const negotiable = transferTaxes({ place, price: input.price, loan: input.loan, closingYear: input.closingYear, singleFamily, localPct, homeowner }).some((t) => t.negotiable);
-  const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)`;
+  const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)${missingTax ? ", not counting transfer taxes," : ""}`;
   const answer = buying
     ? `Buying a ${money(input.price)} home in ${name} takes about ${money(result.cash)} in cash: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance.`
     : result.cash >= 0
@@ -189,6 +215,7 @@ export default function ClosingCostsCalculator() {
 
   const exportRows: CsvRow[] = [
     { Metric: "Side", Value: buying ? "Buyer" : "Seller" }, { Metric: "Location", Value: name }, { Metric: "Price", Value: money(input.price) },
+    { Metric: "Transfer taxes", Value: TAX_STATUS[taxStatus].label },
     ...result.lines.map((l) => ({ Metric: l.label, Value: money(l.amount) })),
     { Metric: "Closing costs", Value: money(result.total) }, { Metric: "Share of price", Value: `${(result.pctOfPrice * 100).toFixed(2)}%` },
     { Metric: buying ? "Cash needed" : "Cash you keep", Value: money(result.cash) },
@@ -227,7 +254,7 @@ export default function ClosingCostsCalculator() {
 
   return (
     <div className="text-slate-900 dark:text-slate-100">
-      <MobileResultBar targetId="closing-results" summary={ready ? `Closing costs ${money(result.total)}` : null} />
+      <MobileResultBar targetId="closing-results" summary={ready ? `Closing costs ${money(result.total)}${missingTax ? " + taxes" : ""}` : null} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* INPUTS */}
         <div className="space-y-3">
@@ -236,18 +263,28 @@ export default function ClosingCostsCalculator() {
               <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Your deal</div>
               <div role="group" aria-label="Buyer or seller" className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
                 {(["buyer", "seller"] as const).map((r) => (
-                  <button key={r} type="button" aria-pressed={role === r} onClick={() => { if (r === role) return; setRole(r); setShare(""); setTitle(""); setCustom("0"); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${role === r ? "bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>{r === "buyer" ? "I'm buying" : "I'm selling"}</button>
+                  <button key={r} type="button" aria-pressed={role === r} onClick={() => { if (r === role) return; setRole(r); setShare(""); setTitle(""); setCustom(""); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${role === r ? "bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>{r === "buyer" ? "I'm buying" : "I'm selling"}</button>
                 ))}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm sm:col-span-2">
                 <div className={labelHeadCls}>Where is the home?<InfoTip text="Works for any state. Transfer taxes are filled in where they have been checked against an official source; elsewhere you enter your rate. Some counties and cities have their own entry." /></div>
-                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom("0"); setLocal(""); setHomeowner(true); }}>
+                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom(""); setLocal(""); setHomeowner(true); setPropertyType("house"); }}>
                   <option value="">Choose a state or city</option>
                   {PLACE_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </select>
               </label>
+              {isNy && (
+                <label className="text-sm sm:col-span-2">
+                  <div className={labelHeadCls}>Type of home<InfoTip text="In New York a co-op loan carries no mortgage recording tax, and the purchase is of shares rather than the building." /></div>
+                  <select className={inputCls} value={propertyType} onChange={(e) => { setPropertyType(e.target.value as PropertyType); setTitle(""); }}>
+                    <option value="house">One- or two-family house</option>
+                    <option value="condo">Condo</option>
+                    <option value="coop">Co-op apartment</option>
+                  </select>
+                </label>
+              )}
               {field(buying ? "Purchase price ($)" : "Sale price ($)", price, setPrice)}
               {buying ? field("Loan amount ($)", loan, setLoan, { tip: "Enter 0 if you are paying cash. Mortgage taxes in some places are charged on this." }) : field("Mortgage to pay off ($)", payoff, setPayoff)}
               {buying && num(loan) > num(price) && <p className="text-xs text-amber-700 sm:col-span-2 dark:text-amber-300">The loan is larger than the price. Check both figures.</p>}
@@ -272,7 +309,7 @@ export default function ClosingCostsCalculator() {
                   <span>It is a single-family home (other property pays the county surtax)</span>
                 </label>
               )}
-              {place !== "" && !filled && field(`Transfer tax you pay in ${name} (%)`, custom, setCustom, { tip: "State, county and city transfer taxes you pay, as a percent of the price. Ask your title company. Enter 0 if none." })}
+              {place !== "" && !filled && field(`Transfer tax you pay in ${name} (%)`, custom, setCustom, { placeholder: "Not entered yet", tip: "State, county and city transfer taxes you pay, as a percent of the price. Ask your title company. Type 0 only if you know there is none." })}
               {negotiable && field("Your share of the negotiable transfer tax (%)", share, setShare, { placeholder: `${defaultShare(role)}`, tip: "Who pays this tax is often set by local custom or the contract. Change this to match yours." })}
             </div>
             {place !== "" && (
@@ -311,15 +348,16 @@ export default function ClosingCostsCalculator() {
             <>
               <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100" aria-live="polite">
                 <p className="text-base font-bold leading-snug">{answer}</p>
-                {!filled && num(custom) === 0 && <p className="mt-2 text-sm font-medium">Transfer taxes are set to 0% here until you enter your rate.</p>}
+                {missingTax && <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">Incomplete: transfer taxes for {name} are not included. Enter your rate, or type 0 if you know there is none.</p>}
               </div>
 
               <div className={cardCls}>
                 <div className={cardHead}>Itemized {buying ? "buyer" : "seller"} costs</div>
+                <p className={`mb-3 inline-block rounded-full px-3 py-1 text-xs font-semibold ${TAX_STATUS[taxStatus].cls}`}>Transfer taxes: {TAX_STATUS[taxStatus].label}</p>
                 <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
                   {group("tax", "Transfer and recording taxes")}
                   {group("fee", "Fees")}
-                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Closing costs ({(result.pctOfPrice * 100).toFixed(2)}% of price)</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.total)}</span></div>
+                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Closing costs ({(result.pctOfPrice * 100).toFixed(2)}% of price){missingTax ? ", without transfer taxes" : ""}</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.total)}</span></div>
                   {group("prepaid", "Paid in advance")}
                   {buying && <div className="flex justify-between gap-3"><span>Down payment</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(result.downPayment)}</span></div>}
                   {!buying && <div className="flex justify-between gap-3"><span>Mortgage payoff</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(num(payoff))}</span></div>}

@@ -54,8 +54,12 @@ export type TaxLine = Readonly<{
   negotiable: boolean;
 }>;
 
+/** Only New York treats these differently: no mortgage recording tax on a co-op apartment loan. */
+export type PropertyType = "house" | "condo" | "coop";
+
 export type TaxContext = {
   place: string;
+  propertyType?: PropertyType;
   price: number;
   loan: number;
   closingYear: number;
@@ -100,7 +104,14 @@ export function transferTaxes(ctx: TaxContext): TaxLine[] {
       if (nyc) {
         const band = [...NYC_SUPPLEMENTAL].reverse().find((b) => price >= b.from);
         if (band) add("supplemental", `NYC supplemental tax (${(band.rate * 100).toFixed(2)}%)`, price * band.rate, "buyer");
-        if (loan > 0) add("mrt", `NYC mortgage recording tax (${loan < 500_000 ? "2.05%" : "2.175%"} of the loan)`, loan * (loan < 500_000 ? 0.0205 : 0.02175), "buyer");
+      }
+      // Loans on individual co-op apartments do not incur mortgage recording tax (NYC Department of Finance).
+      if (loan > 0 && ctx.propertyType !== "coop") {
+        if (nyc) {
+          // One- and two-family houses: the first $10,000 is not subject to the 0.3% transit portion.
+          const exclusion = ctx.propertyType === "house" ? Math.min(loan, 10_000) * 0.003 : 0;
+          add("mrt", `NYC mortgage recording tax (${loan < 500_000 ? "2.05%" : "2.175%"} of the loan)`, loan * (loan < 500_000 ? 0.0205 : 0.02175) - exclusion, "buyer");
+        } else add("mrt", `New York mortgage recording tax (${nn(localPct)}% of the loan)`, (loan * nn(localPct)) / 100, "buyer");
       }
       break;
     }
@@ -169,6 +180,7 @@ export const FEE_DEFAULTS = Object.freeze({
 export type ClosingInputs = {
   role: Role;
   place: string;
+  propertyType?: PropertyType;
   price: number;
   /** Buyer's new loan; for a seller, the mortgage to pay off. */
   loan: number;
@@ -231,7 +243,7 @@ export function closingCosts(i: ClosingInputs): ClosingResult {
   const add = (label: string, amount: number, kind: CostLine["kind"]) => { if (amount > 0.004) lines.push({ label, amount, kind }); };
 
   // A seller's loan is being paid off, not recorded, so it triggers no new mortgage tax.
-  for (const t of transferTaxes({ place: i.place, price, loan: buying ? loan : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
+  for (const t of transferTaxes({ place: i.place, propertyType: i.propertyType, price, loan: buying ? loan : 0, closingYear: i.closingYear, singleFamily: i.singleFamily, localPct: i.localPct, homeowner: i.homeowner })) {
     if (t.negotiable) add(`${t.label}, your share ${Math.round(share * 100)}%`, t.amount * share, "tax");
     else if (t.payer === i.role) add(t.label, t.amount, "tax");
   }

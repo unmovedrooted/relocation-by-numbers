@@ -235,8 +235,9 @@ export function analyze(i: FixerInputs, overrunPct = 0): FixerResult {
   const sale = saleSide(i);
   const profit = sale.netProceeds - allInCost;
   const roi = allInCost > 0 ? profit / allInCost : null;
-  const months = Math.max(1, nn(i.months));
-  const annualizedRoi = roi === null ? null : roi <= -1 ? -1 : Math.pow(1 + roi, 12 / months) - 1;
+  // With less than a month of holding time a yearly rate has no meaning.
+  const months = nn(i.months);
+  const annualizedRoi = roi === null || months < 1 ? null : roi <= -1 ? -1 : Math.pow(1 + roi, 12 / months) - 1;
   const arv = nn(i.arv);
   return {
     closing,

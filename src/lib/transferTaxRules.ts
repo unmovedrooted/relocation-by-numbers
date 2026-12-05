@@ -32,6 +32,7 @@ export const LOCAL_RATES: Readonly<Record<string, LocalRate>> = {
   de: { label: "County or town transfer tax (%)", defaultPct: 1.5, tip: "Local tax can be up to 1.5%. Where the full 1.5% applies, the state rate is 2.5%; otherwise the calculator uses the 3% state rate." },
   il: { label: "County and city transfer taxes (%)", defaultPct: 0.05, tip: "Counties may charge 25 cents per $500, which is 0.05%. Cities can add much more. Ask your title company." },
   md: { label: "County transfer and recordation taxes (%)", defaultPct: 0, tip: "Maryland counties add their own transfer and recordation taxes, often larger than the state tax. Enter your county's combined rate." },
+  ny: { label: "Mortgage recording tax in your county (% of the loan)", defaultPct: 1.05, tip: "Outside New York City the rate is at least 1% of the loan, 1.05% in the commuter counties near the city, and some counties and cities add more. Your lender may pay part of it." },
   oh: { label: "County transfer tax (%)", defaultPct: 0.3, tip: "Counties may charge up to 0.3% on top of the required fee. Enter your county's rate." },
   pa: { label: "Local realty transfer tax (%)", defaultPct: 1, tip: "Municipalities and school districts add their own tax, and some charge more than 1%. Ask your settlement agent." },
   wv: { label: "County excise tax (%)", defaultPct: 0.11, tip: "The county tax starts at 55 cents per $500 (0.11%) and a county may raise it to as much as 0.33%." },

@@ -18,8 +18,14 @@ describe("transfer taxes, hand-calculated", () => {
   it("New York City small loan and low price use the lower rates", () => {
     expect(amounts(ctx("nyc", 500_000, 400_000))).toEqual({ nys: 2_000, rptt: 5_000, mrt: 8_200 });
   });
-  it("New York outside the city: state tax and mansion tax only", () => {
-    expect(amounts(ctx("ny", 1_000_000, 800_000))).toEqual({ nys: 4_000, mansion: 10_000 });
+  it("New York outside the city: state tax, mansion tax and the mortgage recording tax at the county rate", () => {
+    expect(amounts(ctx("ny", 1_000_000, 800_000))).toEqual({ nys: 4_000, mansion: 10_000, mrt: 8_400 });
+    expect(amounts(ctx("ny", 400_000, 320_000, { localPct: 1.3 })).mrt).toBe(4_160);
+  });
+  it("New York co-ops carry no mortgage recording tax, and city houses get the small transit exclusion", () => {
+    expect(amounts(ctx("nyc", 1_200_000, 960_000, { propertyType: "coop" }))).toEqual({ nys: 4_800, rptt: 17_100, mansion: 12_000 });
+    expect(amounts(ctx("ny", 400_000, 320_000, { propertyType: "coop" }))).toEqual({ nys: 1_600 });
+    expect(amounts(ctx("nyc", 1_200_000, 960_000, { propertyType: "house" })).mrt).toBe(20_850);
   });
   it("Washington D.C. steps from 1.1% to 1.45% at $400,000", () => {
     expect(amounts(ctx("dc", 399_000))).toEqual({ "dc-transfer": 4_389, "dc-record": 4_389 });

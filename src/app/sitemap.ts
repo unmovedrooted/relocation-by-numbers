@@ -30,6 +30,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${baseUrl}/privacy`, priority: 0.4, changeFrequency: "yearly" as const },
     { url: `${baseUrl}/terms`, priority: 0.4, changeFrequency: "yearly" as const },
     { url: `${baseUrl}/methodology`, priority: 0.5, changeFrequency: "monthly" as const },
+    { url: `${baseUrl}/accuracy`, priority: 0.5, changeFrequency: "monthly" as const },
   ].map((page) => ({
     ...page,
     lastModified: /\/(disclaimer|privacy|terms)$/.test(page.url) ? legalUpdated : now,

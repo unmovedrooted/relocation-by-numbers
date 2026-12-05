@@ -3,6 +3,9 @@ import FeedbackBox from "./FeedbackBox";
 import { CALCULATOR_INFO, SOURCES_REVIEWED_ON, type CalculatorInfo, type SourceRef } from "../lib/calculatorSources";
 import { taxRulesVerifiedLabel, TAX_YEAR } from "../lib/taxRuleNotes";
 
+/** Calculators with published worked test cases on /accuracy. */
+const TESTED_PATHS = ["/job-offer-calculator", "/fixer-upper-calculator", "/closing-costs-calculator"];
+
 /** Above this many sources the list starts closed. */
 const LONG_LIST = 15;
 
@@ -45,6 +48,7 @@ export default function CalculatorSources({ path, tone = "light", info: given, f
           : null}
         Written and maintained by Relocation By Numbers. Sources and limits reviewed {reviewedLabel(info.reviewedOn)}. Found a mistake? Tell us in the feedback box below.{" "}
         <Link href="/methodology" className={linkClass}>Full methodology</Link>
+        {TESTED_PATHS.includes(path) && <>{" "}· <Link href="/accuracy" className={linkClass}>Test cases and corrections</Link></>}
       </p>
 
       {info.sources.length > 0 && (info.sources.length > LONG_LIST ? (

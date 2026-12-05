@@ -45,6 +45,10 @@ export default function MethodologyPage() {
           <p className="text-sm text-slate-500 dark:text-slate-400">
             U.S. tax assumptions: {TAX_YEAR}. Individual data vintages and review dates are listed below.
           </p>
+
+          <p className="text-sm">
+            <a href="/accuracy" className="font-medium underline underline-offset-4 hover:no-underline">See our worked test cases and corrections</a>
+          </p>
         </header>
 
         <nav aria-label="Methodology sections" className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
