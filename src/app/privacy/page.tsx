@@ -125,6 +125,12 @@ export default function PrivacyPage() {
             includes what you typed, the numbers or cities you chose, or the address with its query string, and nothing is sent if your browser
             is set to Do Not Track.
           </p>
+
+          <p>
+            Calculators keep your inputs in the page address so you can share a scenario. Before the site gives a page address to Google
+            Analytics, it removes those values and keeps only the page path and any campaign tags. This does not change what advertising
+            providers or other third parties may read under their own policies.
+          </p>
         </div>
       </section>
 

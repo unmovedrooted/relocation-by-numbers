@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { analyticsInitScript } from "@/lib/analyticsInit";
 import UsageEvents from "@/components/UsageEvents";
 import Link from "next/link";
 import Script from "next/script";
@@ -140,18 +141,8 @@ export default function RootLayout({
           <UsageEvents />
           {process.env.NODE_ENV === "production" && GA_MEASUREMENT_ID ? (
             <>
-              <Script
-                src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
-                strategy="afterInteractive"
-              />
               <Script id="google-analytics" strategy="afterInteractive">
-                {`
-                  window.dataLayer = window.dataLayer || [];
-                  function gtag(){dataLayer.push(arguments);}
-                  window.gtag = gtag;
-                  gtag('js', new Date());
-                  gtag('config', '${GA_MEASUREMENT_ID}');
-                `}
+                {analyticsInitScript(GA_MEASUREMENT_ID)}
               </Script>
             </>
           ) : null}
