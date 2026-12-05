@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { monthlyDepositFactor } from "../lib/depositTiming";
 import { STATES, type StateCode } from "../lib/states";
 import { estimateNetBreakdown } from "../lib/wageTax";
@@ -38,17 +40,9 @@ function money(n: number, digits: number = 0) {
   });
 }
 
-function getQS() {
-  if (typeof window === "undefined") return new URLSearchParams();
-  return new URLSearchParams(window.location.search);
-}
+function getQS() { return readAddress(); }
 
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-  window.history.replaceState(null, "", url);
-}
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 const inputCls =
   "h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-cyan-500/15 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800";
@@ -347,7 +341,7 @@ export default function HsaCalculator() {
               </label>
               <label className="text-sm">
                 <div className={labelHeadCls}>Current HSA balance</div>
-                <input className={inputCls} type="number" min="0" value={currentBalance} onChange={(e) => setCurrentBalance(e.target.value)} placeholder=" " />
+                <input className={inputCls} type="number" min="0" value={currentBalance} onChange={(e) => setCurrentBalance(e.target.value)} placeholder=" " /><HeldHint />
               </label>
               <label className="text-sm">
                 <div className={labelHeadCls}>
@@ -475,7 +469,7 @@ export default function HsaCalculator() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, friend, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, friend, or future self. Your balance is left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button

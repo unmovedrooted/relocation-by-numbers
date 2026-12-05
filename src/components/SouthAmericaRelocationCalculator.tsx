@@ -7,6 +7,8 @@ import MobileResultBar from "./MobileResultBar";
 import ExampleResultsNotice from "./ExampleResultsNotice";
 import InternationalAnswer from "./InternationalAnswer";
 import { useEffect, useMemo, useState, useSyncExternalStore, useCallback } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { usWageEffectiveRate } from "@/lib/usCityTax";
 import CalculatorImmediateNumberField from "./calculator-form/CalculatorImmediateNumberField";
 import CalculatorSelect from "./calculator-form/CalculatorSelect";
@@ -174,12 +176,7 @@ function money(n: number, digits: number = 0, currency: string = "USD") {
   });
 }
 
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-  window.history.replaceState(null, "", url);
-}
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 // FIX 3: Updated thresholds for housing + living costs combined
 // With no income there is no cost-to-income ratio to rate: show that, not the comfortable band a zero ratio would give.
@@ -268,7 +265,7 @@ function subscribeToClientReady() {
 }
 
 function getClientHydrationSnapshot() {
-  return `client:${window.location.search}`;
+  return `client:${readAddress().toString()}`;
 }
 
 function getServerHydrationSnapshot() {
@@ -825,7 +822,7 @@ recommendation: overallRecommendation,
                   <option value="freelance">Freelance / self-employed</option>
               </CalculatorSelect>
 
-              <CalculatorImmediateNumberField id="south-america-savings" label={`Current savings available (${originCurrency})`} className={inputCls} value={currentSavings} onChange={setCurrentSavings} placeholder=" " />
+              <div><CalculatorImmediateNumberField id="south-america-savings" label={`Current savings available (${originCurrency})`} className={inputCls} value={currentSavings} onChange={setCurrentSavings} placeholder=" " /><HeldHint /></div>
 
               <CalculatorImmediateNumberField id="south-america-adults" label="Number of adults" className={inputCls} value={adults} onChange={setAdults} placeholder=" " />
 
@@ -1072,7 +1069,7 @@ recommendation: overallRecommendation,
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-300">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self. Your current savings are left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
               <button

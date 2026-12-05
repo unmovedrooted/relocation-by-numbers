@@ -4,6 +4,8 @@ import AssumptionsCard from "./AssumptionsCard";
 import ChangeNote from "./ChangeNote";
 import { useChangeNote } from "@/lib/useChangeNote";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import ExampleResultsNotice from "./ExampleResultsNotice";
 import MobileResultBar from "./MobileResultBar";
 import { STATES, type StateCode } from "../lib/states";
@@ -192,17 +194,9 @@ function colIndex(col: COL) {
 }
 
 // ─── URL helpers ─────────────────────────────────────────────────────────────
-function getQS() {
-  if (typeof window === "undefined") return new URLSearchParams();
-  return new URLSearchParams(window.location.search);
-}
+function getQS() { return readAddress(); }
 
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-  window.history.replaceState(null, "", url);
-}
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 type CalculatorProps = {
@@ -1233,7 +1227,7 @@ export default function Calculator({
                 <input
                   className="h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-blue-500/15 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800"
                   type="number" value={netWorth} onChange={(e) => setNetWorth(e.target.value)} placeholder="e.g. 500000"
-                />
+                /><HeldHint />
               </label>
 
               {fromCityId && toCityId && !compareRouteAllowed ? (
@@ -1931,7 +1925,7 @@ export default function Calculator({
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
                 <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">
-                  Copy your current comparison link and send it to a partner, friend, or future self.
+                  Copy your current comparison link and send it to a partner, friend, or future self. Your net worth is left out of the link.
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">

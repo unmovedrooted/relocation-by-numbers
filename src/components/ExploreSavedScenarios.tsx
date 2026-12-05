@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { openWithHeld } from "../lib/heldFigures";
 import { getSavedScenarios, deleteScenario, type SavedScenario } from "../lib/savedScenarios";
 
 export default function ExploreSavedScenarios() {
@@ -35,7 +35,7 @@ export default function ExploreSavedScenarios() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {scenarios.slice(0, 6).map((s) => (
           <div key={s.id} className="group relative rounded-2xl border border-white/10 bg-slate-900/70 transition hover:border-emerald-300/40 hover:bg-slate-900">
-            <Link href={s.url} className="block p-4 pr-10">
+            <button type="button" onClick={() => openWithHeld(s.url, s.held)} className="block w-full p-4 pr-10 text-left">
               <div className="flex items-center gap-2">
                 {s.source && (
                   <span className="rounded-full bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-400/30">
@@ -45,7 +45,7 @@ export default function ExploreSavedScenarios() {
                 <span className="truncate text-base font-semibold text-white transition group-hover:text-emerald-200">{s.label}</span>
               </div>
               {s.subtitle && <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-300">{s.subtitle}</p>}
-            </Link>
+            </button>
             <button
               type="button"
               aria-label={`Remove ${s.label}`}

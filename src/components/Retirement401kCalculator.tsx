@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, ComposedChart, Area, Line, XAxis, YAxis } from "recharts";
 import { STATES, type StateCode } from "../lib/states";
 import { estimateNetBreakdown, EMPLOYEE_401K_LIMIT } from "../lib/wageTax";
@@ -26,8 +28,8 @@ function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
   return n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
-function getQS() { if (typeof window === "undefined") return new URLSearchParams(); return new URLSearchParams(window.location.search); }
-function setQS(params: URLSearchParams) { if (typeof window === "undefined") return; const qs = params.toString(); window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname); }
+function getQS() { return readAddress(); }
+function setQS(params: URLSearchParams) { writeAddress(params); }
 function realReturnRate(nominalPct: number, inflationPct: number) { return (1 + nominalPct / 100) / (1 + inflationPct / 100) - 1; }
 function projectBalance(start: number, annual: number, r: number, years: number) {
   let b = Math.max(0, start); let contributed = 0;
@@ -231,7 +233,7 @@ export default function Retirement401kCalculator() {
               <label className="text-sm"><div className={labelHeadCls}>Your contribution (%)<InfoTip text={`Percent of salary you defer. ${TAX_YEAR} employee limit is ${money(results.limit)} at your age.`} /></div><input className={inputCls} type="number" min="0" step="0.5" value={yourContribPct} onChange={(e) => setYourContribPct(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>Employer match (%)<InfoTip text="How much of your contribution the employer matches, e.g. 50% means 50¢ per $1 you contribute." /></div><input className={inputCls} type="number" min="0" step="1" value={employerMatchPct} onChange={(e) => setEmployerMatchPct(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>…up to (% of salary)<InfoTip text="The match applies only to the first X% of salary you contribute. A common plan is '50% up to 6%.'" /></div><input className={inputCls} type="number" min="0" step="0.5" value={employerCapPct} onChange={(e) => setEmployerCapPct(e.target.value)} placeholder=" " /></label>
-              <label className="text-sm"><div className={labelHeadCls}>Current 401(k) balance</div><input className={inputCls} type="number" min="0" value={currentBalance} onChange={(e) => setCurrentBalance(e.target.value)} placeholder=" " /></label>
+              <label className="text-sm"><div className={labelHeadCls}>Current 401(k) balance</div><input className={inputCls} type="number" min="0" value={currentBalance} onChange={(e) => setCurrentBalance(e.target.value)} placeholder=" " /><HeldHint /></label>
               <label className="text-sm"><div className={labelHeadCls}>Your age</div><input className={inputCls} type="number" min="0" value={age} onChange={(e) => setAge(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>Retirement age</div><input className={inputCls} type="number" min="0" value={retirementAge} onChange={(e) => setRetirementAge(e.target.value)} placeholder=" " /></label>
             </div>
@@ -351,7 +353,7 @@ export default function Retirement401kCalculator() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self. Your balance is left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={async () => {

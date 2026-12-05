@@ -5,6 +5,7 @@ import {
   getSavedScenarios, saveScenario, deleteScenario, renameScenario,
   type SavedScenario,
 } from "../lib/savedScenarios";
+import { openWithHeld, readHeld } from "../lib/heldFigures";
 
 type NewScenario = Omit<SavedScenario, "id" | "createdAt">;
 
@@ -25,14 +26,14 @@ export default function SavedScenariosPanel({
   }, []);
 
   const handleSave = () => {
-    saveScenario(getCurrentScenario());
+    saveScenario({ ...getCurrentScenario(), held: readHeld() });
     setSavedScenarios(getSavedScenarios());
     setSaveStatus("saved");
     window.setTimeout(() => setSaveStatus("idle"), 2000);
   };
 
   const handleLoad = (scenario: SavedScenario) => {
-    window.location.assign(scenario.url);
+    openWithHeld(scenario.url, scenario.held);
   };
 
   const handleDelete = (id: string) => {
@@ -61,7 +62,7 @@ export default function SavedScenariosPanel({
         <div>
           <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Save this scenario</div>
           <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">
-            Keep your current inputs so you can come back to them or compare with other saved scenarios. Saves stay in this browser only and will not follow you to another device; use Share to send a link.{" "}
+            Keep your current inputs so you can come back to them or compare with other saved scenarios. Saves stay in this browser only and will not follow you to another device; use Share to send a link, which leaves out savings and account balances.{" "}
             <a className="font-semibold underline underline-offset-4 hover:no-underline" href="/my-scenarios">My scenarios</a>
           </div>
         </div>

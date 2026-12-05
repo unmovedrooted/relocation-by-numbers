@@ -2,6 +2,7 @@
 
 import MobileResultBar from "./MobileResultBar";
 import { useEffect, useState, type FormEvent } from "react";
+import { adoptHeld } from "../lib/heldFigures";
 import styles from "./RetirementPlanPreview.module.css";
 import { STATES } from "@/lib/states";
 import { VERIFIED_RETIREMENT_STATES } from "@/lib/retirementPlan/verifiedLocation";
@@ -117,7 +118,8 @@ export default function RetirementPlanPreview() {
 
   // A shared link carries the whole scenario in its fragment. Only a scenario the planner accepts is restored.
   useEffect(() => {
-    const shared = decodeScenario(window.location.hash);
+    // A scenario handed over by another calculator arrives beside the address rather than in it.
+    const shared = decodeScenario(window.location.hash || adoptHeld().scenario || "");
     if (!shared) return;
     try {
       const nextValues = { ...PREVIEW_DEFAULTS, ...shared.values };

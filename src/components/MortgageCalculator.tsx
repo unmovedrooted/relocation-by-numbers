@@ -1279,7 +1279,7 @@ function USTab() {
     tab: "us", propertyState, homePrice, downPct, rate, term: String(term),
     closingCostPct, propertyTaxRate, insurance, hoa, maintenanceRate, extraMonthly,
     grossIncome, otherDebts, monthlyRent, appreciation, rentGrowth, investReturn,
-    taxDeductRate, currentSavings, emergencyFundMonths, movingBudget,
+    taxDeductRate, emergencyFundMonths, movingBudget,
     scenarioNames,
   };
 

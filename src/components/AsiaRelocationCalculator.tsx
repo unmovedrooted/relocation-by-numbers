@@ -7,6 +7,8 @@ import MobileResultBar from "./MobileResultBar";
 import ExampleResultsNotice from "./ExampleResultsNotice";
 import InternationalAnswer from "./InternationalAnswer";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { usWageEffectiveRate } from "@/lib/usCityTax";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import FireAbroadLink from "./FireAbroadLink";
@@ -208,16 +210,9 @@ function money(n: number, digits: number = 0, currency: string = "USD") {
   });
 }
 
-function getQS() {
-  if (typeof window === "undefined") return new URLSearchParams();
-  return new URLSearchParams(window.location.search);
-}
+function getQS() { return readAddress(); }
 
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-}
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 // With no income there is no cost-to-income ratio to rate: show that, not the comfortable band a zero ratio would give.
 const NO_INCOME_BAND = { band: "—", label: "Enter your income", note: "Add your income to see how comfortable these costs are." };
@@ -854,7 +849,7 @@ export default function AsiaRelocationCalculator() {
               )}
               <label className="text-sm">
                 <div className={labelHeadCls}>Current savings available <span className="text-slate-400 dark:text-slate-500">({originCurrency})</span></div>
-                <input className={inputCls} type="number" value={currentSavings} onChange={(e) => setCurrentSavings(sanitizeNumeric(e.target.value))} placeholder=" " />
+                <input className={inputCls} type="number" value={currentSavings} onChange={(e) => setCurrentSavings(sanitizeNumeric(e.target.value))} placeholder=" " /><HeldHint />
               </label>
               <label className="text-sm">
                 <div className={labelHeadCls}>Number of adults</div>
@@ -1234,7 +1229,7 @@ export default function AsiaRelocationCalculator() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-rose-700 dark:text-rose-300">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self. Your current savings are left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
               <button type="button"

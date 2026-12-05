@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, Tooltip } from "recharts";
 import { accumulationPaths, RISK_PRESETS, type RiskLevel } from "../lib/monteCarlo";
 import { monthlyDepositFactor } from "../lib/depositTiming";
@@ -12,15 +14,8 @@ function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
   return n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
-function getQS() {
-  if (typeof window === "undefined") return new URLSearchParams();
-  return new URLSearchParams(window.location.search);
-}
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
-}
+function getQS() { return readAddress(); }
+function setQS(params: URLSearchParams) { writeAddress(params); }
 function realReturnRate(nominalPct: number, inflationPct: number) {
   return (1 + nominalPct / 100) / (1 + inflationPct / 100) - 1;
 }
@@ -219,7 +214,7 @@ export default function InvestmentCalculator() {
           <div className="rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800">
             <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">Your plan</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-sm"><div className={labelHeadCls}>Starting amount</div><input className={inputCls} type="number" min="0" value={initialAmount} onChange={(e) => setInitialAmount(e.target.value)} placeholder=" " /></label>
+              <label className="text-sm"><div className={labelHeadCls}>Starting amount</div><input className={inputCls} type="number" min="0" value={initialAmount} onChange={(e) => setInitialAmount(e.target.value)} placeholder=" " /><HeldHint /></label>
               <label className="text-sm"><div className={labelHeadCls}>Monthly contribution</div><input className={inputCls} type="number" min="0" value={monthlyContribution} onChange={(e) => setMonthlyContribution(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>Expected annual return (%)</div><input className={inputCls} type="number" step="0.1" value={annualReturnPct} onChange={(e) => setAnnualReturnPct(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>Years</div><input className={inputCls} type="number" min="1" max="60" value={years} onChange={(e) => setYears(e.target.value)} placeholder=" " /></label>
@@ -309,7 +304,7 @@ export default function InvestmentCalculator() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self. Your starting amount is left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button

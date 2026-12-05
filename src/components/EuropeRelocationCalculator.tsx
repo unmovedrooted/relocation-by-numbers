@@ -7,6 +7,8 @@ import MobileResultBar from "./MobileResultBar";
 import ExampleResultsNotice from "./ExampleResultsNotice";
 import InternationalAnswer from "./InternationalAnswer";
 import { useEffect, useMemo, useState, useSyncExternalStore, useCallback } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { usWageEffectiveRate } from "@/lib/usCityTax";
 import SavedScenariosPanel from "./SavedScenariosPanel";
 import FireAbroadLink from "./FireAbroadLink";
@@ -351,12 +353,7 @@ function money(n: number, digits: number = 0, currency: string = "USD") {
   });
 }
 
-function setQS(params: URLSearchParams) {
-  if (typeof window === "undefined") return;
-  const qs = params.toString();
-  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-  window.history.replaceState(null, "", url);
-}
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 // Costs, income, savings and counts are never negative: a negative entry is treated as zero, not as money back.
 function numericValue(value: string) {
@@ -473,7 +470,7 @@ function subscribeToClientReady() {
 }
 
 function getClientHydrationSnapshot() {
-  return `client:${window.location.search}`;
+  return `client:${readAddress().toString()}`;
 }
 
 function getServerHydrationSnapshot() {
@@ -1248,7 +1245,7 @@ readinessRecommendation: withUpfrontFunding(readinessRecommendation, cashAfterUp
                 </CalculatorSelect>
               )}
 
-              <CalculatorImmediateNumberField id="europe-current-savings" label={`Current savings available (${originCurrency})`} className={inputCls} value={currentSavings} onChange={setCurrentSavings} placeholder=" " />
+              <div><CalculatorImmediateNumberField id="europe-current-savings" label={`Current savings available (${originCurrency})`} className={inputCls} value={currentSavings} onChange={setCurrentSavings} placeholder=" " /><HeldHint /></div>
 
               <CalculatorImmediateNumberField id="europe-adults" label="Number of adults" className={inputCls} min="1" step="1" value={adults} onChange={setAdults} placeholder=" " />
 
@@ -1647,7 +1644,7 @@ readinessRecommendation: withUpfrontFunding(readinessRecommendation, cashAfterUp
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-700 dark:text-indigo-300">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current comparison link and send it to a partner, friend, or future self. Your current savings are left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
               <button

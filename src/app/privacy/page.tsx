@@ -127,11 +127,13 @@ export default function PrivacyPage() {
           </p>
 
           <p>
-            Calculators keep your inputs in the page address so you can share a scenario. The exceptions are the savings,
-            monthly expense and Loan Estimate figures in the Closing Costs Calculator and the cash you have in the Fixer-Upper Calculator,
-            which are not put in the address. Before the site gives a page address to Google
-            Analytics, it removes those values and keeps only the page path and any campaign tags. This does not change what advertising
-            providers or other third parties may read under their own policies.
+            Calculators keep many of your inputs, such as income and home prices, in the page address so you can share a scenario. Savings,
+            account balances and net worth are kept out of it, as are the monthly expense and Loan Estimate figures in the Closing Costs
+            Calculator and the cash you have in the Fixer-Upper Calculator. An older link or bookmark that still carries a savings figure is
+            read once, then the address is rewritten without it. The Complete Retirement Plan is different: its Share and Save buttons write
+            the whole scenario, balances included, into the part of the link after the # sign.
+            Before the site gives a page address to Google Analytics, it keeps only the page path and any campaign tags. This does not change
+            what advertising providers or other third parties may read under their own policies.
           </p>
 
           <p>
@@ -142,7 +144,8 @@ export default function PrivacyPage() {
 
           <p>
             If you add results to My Relocation Plan, save a scenario or keep a job offer to compare, they are stored in this browser&apos;s own
-            storage until you remove them or clear your browser data.
+            storage until you remove them or clear your browser data. A saved scenario includes its savings and balance figures. While a tab
+            is open, the browser also keeps those figures with the page in its history, so reloading or going back does not lose them.
           </p>
         </div>
       </section>

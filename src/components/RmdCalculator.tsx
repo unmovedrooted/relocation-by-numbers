@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readAddress, writeAddress } from "../lib/heldFigures";
+import HeldHint from "./HeldHint";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from "recharts";
 import { STATES, type StateCode } from "../lib/states";
 import { type FilingStatus } from "../lib/tax";
@@ -39,8 +41,8 @@ function money(n: number, digits = 0) {
   if (!Number.isFinite(n)) return "—";
   return n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
-function getQS() { if (typeof window === "undefined") return new URLSearchParams(); return new URLSearchParams(window.location.search); }
-function setQS(p: URLSearchParams) { if (typeof window === "undefined") return; const qs = p.toString(); window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname); }
+function getQS() { return readAddress(); }
+function setQS(params: URLSearchParams) { writeAddress(params); }
 
 const inputCls =
   "h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-cyan-500/15 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800";
@@ -227,7 +229,7 @@ export default function RmdCalculator() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-sm"><div className={labelHeadCls}>Your age</div><input className={inputCls} type="number" min="1" value={age} onChange={(e) => setAge(e.target.value)} placeholder=" " /></label>
               <label className="text-sm"><div className={labelHeadCls}>Birth year (optional)<InfoTip text="RMDs begin at 73 if you were born 1951 to 1959 and at 75 if you were born in 1960 or later. Leave blank to estimate your birth year from your age; someone aged 66 could be born in either 1959 or 1960." /></div><input className={inputCls} type="number" min="1900" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder={String(estimatedBirthYear(Math.round(nz(age)), TAX_YEAR))} /></label>
-              <label className="text-sm"><div className={labelHeadCls}>Prior year-end balance<InfoTip text="Your traditional (pre-tax) IRA / 401(k) balance as of December 31 last year. Roth IRAs, and, from 2024, Roth 401(k)s, have no RMDs." /></div><input className={inputCls} type="number" min="0" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder=" " /></label>
+              <label className="text-sm"><div className={labelHeadCls}>Prior year-end balance<InfoTip text="Your traditional (pre-tax) IRA / 401(k) balance as of December 31 last year. Roth IRAs, and, from 2024, Roth 401(k)s, have no RMDs." /></div><input className={inputCls} type="number" min="0" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder=" " /><HeldHint /></label>
               <label className="text-sm"><div className={labelHeadCls}>Expected annual return (%)<InfoTip text="Used to project future balances and RMDs. RMDs are recalculated each year from that year's balance and divisor." /></div><input className={inputCls} type="number" step="0.1" value={expectedReturnPct} onChange={(e) => setExpectedReturnPct(e.target.value)} placeholder=" " /></label>
             <label className="flex items-start gap-2 text-sm sm:col-span-2">
                 <input type="checkbox" className="mt-1" checked={spouseSole} onChange={(e) => setSpouseSole(e.target.checked)} />
@@ -375,7 +377,7 @@ export default function RmdCalculator() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
-                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self.</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Copy your current inputs and send them to a partner, advisor, or future self. Your balance is left out of the link.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={async () => {

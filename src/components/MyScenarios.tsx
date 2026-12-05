@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { findCity } from "@/lib/cities";
+import { openWithHeld } from "@/lib/heldFigures";
 import { deleteScenario, getSavedScenarios, renameScenario, type SavedScenario } from "@/lib/savedScenarios";
 
 /** Friendlier names for the query keys the calculators write to the address bar. Unknown keys are shown as they are. */
@@ -13,16 +14,17 @@ const KEY_LABELS: Record<string, string> = {
   years: "Years", appr: "Appreciation %", inv: "Investment return %", rentgrow: "Rent growth %", maint: "Maintenance %", sell: "Selling costs %",
   ptax: "Property tax %", hins: "Home insurance (yearly)", hinsm: "Home insurance (monthly)", hoa: "HOA", closing: "Closing costs %", rins: "Renter's insurance", taxben: "Interest tax benefit %",
   fromCountry: "Current country", toCountry: "Destination country", fromCityCode: "Current city", toCityCode: "Destination city",
-  savings: "Savings", groceries: "Groceries", utilities: "Utilities", transport: "Transportation", healthcare: "Healthcare", visa: "Visa", flight: "Flight",
+  savings: "Savings", balance: "Balance", initial: "Starting amount", netWorth: "Net worth", groceries: "Groceries", utilities: "Utilities", transport: "Transportation", healthcare: "Healthcare", visa: "Visa", flight: "Flight",
   emergency: "Emergency buffer", currency: "Display currency", adults: "Adults", children: "Children",
 };
 const HIDDEN_KEYS = new Set(["typed", "view", "tab"]);
 
-function queryOf(url: string): Record<string, string> {
+function queryOf({ url, held }: SavedScenario): Record<string, string> {
   try {
     const u = new URL(url, "https://example.com");
     const out: Record<string, string> = {};
     u.searchParams.forEach((v, k) => { if (!HIDDEN_KEYS.has(k)) out[k] = v; });
+    Object.assign(out, held);
     return out;
   } catch {
     return {};
@@ -50,7 +52,7 @@ export default function MyScenarios() {
   // One row per input, with the rows that differ between the chosen scenarios first.
   const rows = useMemo(() => {
     if (chosen.length < 2) return [];
-    const queries = chosen.map((s) => queryOf(s.url));
+    const queries = chosen.map(queryOf);
     const keys = Array.from(new Set(queries.flatMap((q) => Object.keys(q))));
     return keys
       .map((key) => {
@@ -116,7 +118,7 @@ export default function MyScenarios() {
                   )}
                   <div className="truncate text-xs text-slate-500 dark:text-slate-400">{s.subtitle ? `${s.subtitle} · ` : ""}Saved {when(s.createdAt)}</div>
                 </div>
-                <Link href={s.url} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">Open</Link>
+                <button type="button" onClick={() => openWithHeld(s.url, s.held)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">Open</button>
                 <button type="button" aria-label="Rename" onClick={() => { setRenaming(s.id); setDraft(s.label); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800">✎</button>
                 <button type="button" aria-label="Delete" onClick={() => { deleteScenario(s.id); setPicked((p) => p.filter((x) => x !== s.id)); refresh(); }} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/40">✕</button>
               </li>
