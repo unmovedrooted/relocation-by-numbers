@@ -24,6 +24,7 @@ import {
   type RenovationItemKey,
   type Strategy,
 } from "../lib/fixerUpper";
+import { CONDITIONS, EXTRA_ITEMS, estimateBySize, renovationOutcomes, type Condition, type ExtraKey } from "../lib/renovationEstimate";
 
 function money(n: number | null, digits = 0) {
   if (n === null || !Number.isFinite(n)) return "n/a";
@@ -89,6 +90,8 @@ function Row({ label, value, strong = false }: { label: string; value: string; s
 }
 
 const blankItems = () => Object.fromEntries(RENOVATION_ITEMS.map((i) => [i.key, ""])) as Record<RenovationItemKey, string>;
+const blankExtras = () => Object.fromEntries(EXTRA_ITEMS.map((i) => [i.key, ""])) as Record<ExtraKey, string>;
+type BudgetMethod = "total" | "items" | "size";
 
 export default function FixerUpperCalculator() {
   const hasMounted = useRef(false);
@@ -103,6 +106,11 @@ export default function FixerUpperCalculator() {
   const [contingency, setContingency] = useState(String(D.contingencyPct));
   const [itemized, setItemized] = useState(false);
   const [items, setItems] = useState<Record<RenovationItemKey, string>>(blankItems);
+  const [bySize, setBySize] = useState(false);
+  const [sqft, setSqft] = useState("");
+  const [perSqft, setPerSqft] = useState("");
+  const [condition, setCondition] = useState<Condition | "">("");
+  const [extras, setExtras] = useState<Record<ExtraKey, string>>(blankExtras);
   // Holding
   const [months, setMonths] = useState(String(D.months));
   const [tax, setTax] = useState(String(D.taxMonthly));
@@ -127,7 +135,18 @@ export default function FixerUpperCalculator() {
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
 
   const itemTotal = RENOVATION_ITEMS.reduce((sum, i) => sum + Math.max(0, num(items[i.key])), 0);
-  const renovationBudget = itemized ? itemTotal : num(renovation);
+  const sizeEstimate = estimateBySize(num(sqft), num(perSqft), EXTRA_ITEMS.map((i) => num(extras[i.key])));
+  // An estimate that is not complete is unknown, not zero, so no results are shown for it.
+  const needsSize = bySize && sizeEstimate === null;
+  const renovationBudget = bySize ? sizeEstimate?.budget ?? 0 : itemized ? itemTotal : num(renovation);
+  const method: BudgetMethod = bySize ? "size" : itemized ? "items" : "total";
+  const chooseMethod = (m: BudgetMethod) => { setBySize(m === "size"); setItemized(m === "items"); };
+  const chosenCondition = CONDITIONS.find((c) => c.value === condition);
+  const chooseCondition = (value: Condition | "") => {
+    setCondition(value);
+    const picked = CONDITIONS.find((c) => c.value === value);
+    if (picked) setContingency(String(picked.contingencyPct));
+  };
 
   // ── QS HYDRATION ──
   useEffect(() => {
@@ -153,6 +172,18 @@ export default function FixerUpperCalculator() {
     if (strat === "sell" || strat === "keep") setStrategy(strat);
     const loc = qs.get("loc");
     if (loc !== null && (loc === "" || loc === "nyc" || STATES.some((s) => s.code === loc))) setLocation(loc);
+    if (qs.get("size") === "1") {
+      setBySize(true);
+      setSqft(qs.get("sqft") ?? "");
+      setPerSqft(qs.get("psf") ?? "");
+      const cond = qs.get("cond");
+      if (CONDITIONS.some((c) => c.value === cond)) setCondition(cond as Condition);
+      setExtras((prev) => {
+        const next = { ...prev };
+        for (const i of EXTRA_ITEMS) next[i.key] = qs.get(`x_${i.key}`) ?? "";
+        return next;
+      });
+    }
     if (qs.get("items") === "1") {
       setItemized(true);
       setItems((prev) => {
@@ -177,9 +208,13 @@ export default function FixerUpperCalculator() {
       entries.push(["items", "1"]);
       for (const i of RENOVATION_ITEMS) entries.push([`i_${i.key}`, items[i.key]]);
     }
+    if (bySize) {
+      entries.push(["size", "1"], ["sqft", sqft], ["psf", perSqft], ["cond", condition]);
+      for (const i of EXTRA_ITEMS) entries.push([`x_${i.key}`, extras[i.key]]);
+    }
     for (const [key, value] of entries) if (value !== "") qs.set(key, value);
     setQS(qs);
-  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target]);
+  }, [price, closingMode, closing, premium, renovation, contingency, itemized, items, months, tax, insurance, utilities, financing, ltc, rate, points, interestOnly, term, financeRenovation, strategy, arv, broker, location, transfer, target, bySize, sqft, perSqft, condition, extras]);
 
   const input: FixerInputs = {
     purchasePrice: num(price), closingMode, closingValue: num(closing), premiumPct: num(premium), renovationBudget, contingencyPct: num(contingency),
@@ -192,9 +227,11 @@ export default function FixerUpperCalculator() {
   const result = useMemo(() => analyze(input), [inputKey]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const table = useMemo(() => sensitivity(input), [inputKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const outcomes = useMemo(() => renovationOutcomes(input), [inputKey]);
   const answer = verdict(input, result);
 
-  const inputsReady = input.purchasePrice > 0 && input.arv > 0;
+  const inputsReady = input.purchasePrice > 0 && input.arv > 0 && !needsSize;
   const selling = strategy === "sell";
   const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : "Equity at completion";
   const placeName = nameOfLocation(location);
@@ -241,7 +278,9 @@ export default function FixerUpperCalculator() {
     { Metric: "Purchase price", Value: money(input.purchasePrice) },
     { Metric: "Buyer closing costs", Value: money(result.closing) },
     { Metric: "Auction or buyer's premium", Value: money(result.premium) },
+    ...(bySize && sizeEstimate ? [{ Metric: "Living area (square feet)", Value: sqft }, { Metric: "Contractor price per square foot", Value: money(num(perSqft), 2) }, { Metric: "Work outside the per-square-foot price", Value: money(sizeEstimate.extras) }] : []),
     { Metric: "Renovation with contingency", Value: money(result.renovation) },
+    ...outcomes.map((o) => ({ Metric: `${o.label}: renovation and ${selling ? "profit" : "equity"}`, Value: `${money(o.renovation)}, ${money(o.profit)}` })),
     { Metric: `Holding costs (${input.months} months)`, Value: money(result.holding) },
     { Metric: "Financing costs (points and interest)", Value: money(result.financingCosts) },
     { Metric: "All-in cost", Value: money(result.allInCost) },
@@ -330,17 +369,46 @@ export default function FixerUpperCalculator() {
           </div>
 
           <div className={cardCls}>
-            <div className={cardHead}>Renovation</div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Renovation</div>
+              <Segmented<BudgetMethod> label="How to set the budget" value={method} onChange={chooseMethod} options={[{ value: "total", label: "One total" }, { value: "items", label: "Itemized" }, { value: "size", label: "By square foot" }]} />
+            </div>
+            {bySize && (
+              <div className="mb-3 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {field("Living area (square feet)", sqft, setSqft, { tip: "Above-ground living space. Add basement and garage work separately below." })}
+                  {field("Contractor price per square foot ($)", perSqft, setPerSqft, { tip: "Ask two or three local contractors, or divide a bid by the square feet it covers." })}
+                  <label className="text-sm sm:col-span-2">
+                    <div className={labelHeadCls}>How much work does it need?</div>
+                    <select className={inputCls} value={condition} onChange={(e) => chooseCondition(e.target.value as Condition | "")}>
+                      <option value="">Choose the condition</option>
+                      {CONDITIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {chosenCondition && <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{chosenCondition.scope} Ask contractors to price that scope. The calculator suggests a {chosenCondition.contingencyPct}% contingency for it, which you can change.</p>}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {EXTRA_ITEMS.map((i) => (
+                    <label key={i.key} className="text-sm">
+                      <div className={labelHeadCls}>{i.label} ($)</div>
+                      <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={extras[i.key]} onChange={(e) => setExtras((prev) => ({ ...prev, [i.key]: e.target.value }))} placeholder="0" />
+                    </label>
+                  ))}
+                </div>
+                {sizeEstimate && (
+                  <p className="text-sm text-slate-700 dark:text-slate-300">{Number(sqft).toLocaleString("en-US")} sq ft x {money(num(perSqft), 2).replace(/\.00$/, "")} = {money(sizeEstimate.living)}{sizeEstimate.extras > 0 ? `, plus ${money(sizeEstimate.extras)} outside it` : ""}.</p>
+                )}
+                <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">We do not publish local construction prices: they differ too much by place and job. Use a price from a contractor who has seen the home.</p>
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
-              {itemized
+              {bySize
+                ? field("Renovation budget ($)", sizeEstimate ? String(Math.round(sizeEstimate.budget)) : "", () => {}, { disabled: true, placeholder: "Needs size and price", tip: "Worked out from the figures above." })
+                : itemized
                 ? field("Renovation budget ($)", String(itemTotal), () => {}, { disabled: true, tip: "The total of the items below." })
                 : field("Renovation budget ($)", renovation, setRenovation, { tip: "Your best estimate of the work before any cushion. Contractor bids are far better than a guess." })}
               {field("Contingency (%)", contingency, setContingency, { tip: "A cushion for surprises, added to the budget. 15% is a common planning figure; older or auction homes often need more." })}
             </div>
-            <label className="mt-3 flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300">
-              <input type="checkbox" className="mt-1" checked={itemized} onChange={(e) => setItemized(e.target.checked)} />
-              <span>Itemize the renovation budget</span>
-            </label>
             {itemized && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {RENOVATION_ITEMS.map((i) => (
@@ -436,7 +504,7 @@ export default function FixerUpperCalculator() {
           <ChangeNote note={changeNote} onDismiss={dismissChangeNote} />
           {!inputsReady ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-              Enter a purchase price and an after-repair value to see the numbers.
+              {needsSize ? "Enter the living area and your contractor's price per square foot to see the numbers." : "Enter a purchase price and an after-repair value to see the numbers."}
             </div>
           ) : (
             <>
@@ -455,6 +523,34 @@ export default function FixerUpperCalculator() {
                     </div>
                   ))}
                 </dl>
+              </div>
+
+              <div className={cardCls}>
+                <div className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">If the renovation goes differently</div>
+                <p className="mb-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Three illustrations at your price, not probabilities.</p>
+                <table className="w-full table-fixed text-xs">
+                  <thead>
+                    <tr className="align-bottom text-slate-900 dark:text-slate-100">
+                      <th scope="col" className="w-[22%] py-1.5 pr-1 text-left font-medium"><span className="sr-only">Figure</span></th>
+                      {outcomes.map((o) => <th key={o.key} scope="col" className={`px-1 py-1.5 text-right font-semibold ${o.key === "planned" ? "bg-slate-100 dark:bg-slate-800" : ""}`}>{o.label}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className="text-slate-700 dark:text-slate-300">
+                    {([
+                      ["Renovation", (o) => money(o.renovation), () => ""],
+                      [selling ? "Profit or loss" : "Equity", (o) => money(o.profit), (o) => (o.profit >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300")],
+                      ["Max offer", (o) => money(o.maxOffer), () => ""],
+                    ] as [string, (o: (typeof outcomes)[number]) => string, (o: (typeof outcomes)[number]) => string][]).map(([label, value, tone]) => (
+                      <tr key={label} className="border-t border-slate-100 dark:border-slate-800">
+                        <th scope="row" className="py-1.5 pr-1 text-left font-medium">{label}</th>
+                        {outcomes.map((o) => <td key={o.key} className={`px-1 py-1.5 text-right font-semibold ${o.key === "planned" ? "bg-slate-100 dark:bg-slate-800" : ""} ${tone(o)}`}>{value(o)}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <ul className="mt-2 space-y-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  {outcomes.map((o) => <li key={o.key}><span className="font-medium">{o.label}:</span> {o.assumption.charAt(0).toLowerCase() + o.assumption.slice(1)}.</li>)}
+                </ul>
               </div>
 
               <div className={cardCls}>
@@ -544,7 +640,7 @@ export default function FixerUpperCalculator() {
                 items={[
                   { label: "Purchase price", value: money(input.purchasePrice), source: sourceFor(price, String(D.purchasePrice), "sample") },
                   { label: "Closing costs", value: closingMode === "pct" ? `${closing}% of price` : money(num(closing)), source: sourceFor(`${closingMode}${closing}`, `${D.closingMode}${D.closingValue}`, "planning") },
-                  { label: "Renovation budget", value: money(renovationBudget), source: sourceFor(String(renovationBudget), String(D.renovationBudget), "sample") },
+                  { label: "Renovation budget", value: money(renovationBudget), source: bySize ? "yours" : sourceFor(String(renovationBudget), String(D.renovationBudget), "sample"), note: bySize ? `${sqft} square feet at your contractor's price.` : undefined },
                   { label: "Contingency", value: `${contingency}%`, source: sourceFor(contingency, String(D.contingencyPct), "planning") },
                   { label: "Months to complete", value: months, source: sourceFor(months, String(D.months), "planning") },
                   { label: "Holding costs a month", value: money(num(tax) + num(insurance) + num(utilities)), source: sourceFor(`${tax}/${insurance}/${utilities}`, `${D.taxMonthly}/${D.insuranceMonthly}/${D.utilitiesMonthly}`, "sample") },

@@ -38,6 +38,10 @@ const FAQ_ITEMS = [
     a: "It is a rule of thumb used by house flippers: pay no more than 70% of the after-repair value, minus the renovation cost. It is quick but rough, because it ignores your actual closing, holding, financing and selling costs. Use it as a sanity check next to the full calculation.",
   },
   {
+    q: "How do I estimate the renovation cost?",
+    a: "Choose By square foot, enter the living area and a price per square foot from a contractor who has seen the home, then add work that price does not cover, such as a basement, garage, structural repairs or permits. Picking the condition suggests a contingency. The site does not publish local construction prices.",
+  },
+  {
     q: "How big should my renovation contingency be?",
     a: "15% of the budget is a common planning figure, and many people use more for older homes, structural work or properties they could not inspect. The right number depends on the home, so get an inspection and contractor bids before you rely on any of them.",
   },

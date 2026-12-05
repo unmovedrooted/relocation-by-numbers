@@ -1,6 +1,7 @@
 import { closingCosts, transferTaxes, FEE_DEFAULTS, type ClosingInputs, type TaxContext } from "./closingCosts";
 import { DEFAULT_INPUTS as FIXER, analyze } from "./fixerUpper";
 import { DEFAULT_OFFER, netOneTimes, repaymentAt, side, type Job } from "./jobOffer";
+import { estimateBySize } from "./renovationEstimate";
 
 /**
  * Worked test cases shown on the /accuracy page and run by the test suite. Each expected figure is worked out by hand (or taken from
@@ -95,6 +96,12 @@ export const VALIDATION_CASES: readonly ValidationCase[] = [
   {
     id: "fix-no-time", calculator: "fixer-upper", title: "No yearly return without a holding period", inputs: "Same project held 0 months", expected: null,
     working: "A yearly rate over no time has no meaning.", actual: () => analyze({ ...FIXER, months: 0 }).annualizedRoi,
+  },
+  {
+    id: "fix-by-size", calculator: "fixer-upper", title: "Renovation budget from square footage",
+    inputs: "1,316 square feet at a contractor's $215 a square foot, plus a 20% contingency", expected: 339_528,
+    working: "1,316 x $215 = $282,940; plus 20% ($56,588) = $339,528.",
+    actual: () => analyze({ ...FIXER, renovationBudget: estimateBySize(1_316, 215)!.budget, contingencyPct: 20 }).renovation,
   },
   {
     id: "close-under-mansion", calculator: "closing-costs", title: "Just under the New York mansion tax", inputs: "$999,999 home", expected: 0,
