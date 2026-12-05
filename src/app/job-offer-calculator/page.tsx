@@ -73,7 +73,7 @@ export default function Page() {
             <h2 id="how-heading" className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white sm:text-xl">How it works</h2>
             <div className="mt-4 space-y-3 text-sm text-slate-600 dark:text-slate-300 sm:text-base">
               <p>Each job is taxed where you would live, with the same tax engine as the site&apos;s paycheck calculator. Health premiums come out before tax, and your 401(k) contribution and the employer match count toward the value of the job.</p>
-              <p>Housing starts from the Census median rent for each city, and your other spending is scaled by the two places&apos; price levels. Replace either with your own figures.</p>
+              <p>Choose a state and then a city, or somewhere else in the state. Housing starts from the Census median rent for that place, and your other spending is scaled by the two places&apos; price levels. Replace either with your own figures.</p>
             </div>
             <blockquote className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
               <p className="font-semibold text-slate-900 dark:text-white">The job offer formulas</p>

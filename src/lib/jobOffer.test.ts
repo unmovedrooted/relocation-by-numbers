@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OFFER, afterTax, breakEvenSalary, evaluateOffer, netOneTimes, repaymentAt, side, typicalRent, type Job, type OfferInputs } from "./jobOffer";
+import { citiesForState } from "./cities";
+import { STATES } from "./states";
 
 const tx: Job = { state: "tx", cityId: "austin-tx", salary: 100_000, bonus: 0, contribPct: 0, matchRatePct: 0, matchCapPct: 0, premiumMonthly: 0, housingMonthly: 0 };
 
@@ -107,5 +109,16 @@ describe("evaluateOffer", () => {
     const r = evaluateOffer(DEFAULT_OFFER);
     expect(Number.isFinite(r.yearlyDifference)).toBe(true);
     expect(r.breakEvenSalary).not.toBeNull();
+  });
+});
+
+describe("state then city selection", () => {
+  it("every state has named cities and a somewhere-else choice with a rent figure", () => {
+    for (const { code } of STATES) {
+      const cities = citiesForState(code);
+      expect(cities[0]?.id.startsWith("other-"), code).toBe(false);
+      expect(cities.map((c) => c.id), code).toContain(`other-${code}`);
+      expect(typicalRent(code, `other-${code}`), code).toBeGreaterThan(0);
+    }
   });
 });
