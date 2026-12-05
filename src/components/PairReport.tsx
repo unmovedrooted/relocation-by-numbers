@@ -4,6 +4,7 @@ import { GOVERNMENT_DATA_META } from "@/lib/governmentData";
 import { BUY_ASSUMPTIONS, buildPairReport, ELECTRICITY_META, type PairReport as Report } from "@/lib/pairReport";
 import { MIGRATION_META, migrationPair, topDestinations } from "@/lib/migration";
 import { findCity } from "@/lib/cities";
+import { pairInsights } from "@/lib/pairInsights";
 import { STATE_NAMES } from "@/lib/stateNames";
 import { card, diff, h2, level, note, num, orNA, pctOf, signed, strong, th, Tile, usd } from "@/components/reportParts";
 
@@ -126,6 +127,8 @@ export default function PairReport({ fromId, toId, path }: { fromId: string; toI
   const whereElse = fromCityRec ? topDestinations(fromCityRec.state, 8) : [];
   const latestYear = MIGRATION_META.years[MIGRATION_META.years.length - 1];
 
+  const insights = pairInsights(r);
+
   const faqs: Array<{ q: string; a: string }> = [
     {
       q: `How much salary do I need in ${r.toName} to live like I do in ${r.fromName}?`,
@@ -167,6 +170,15 @@ export default function PairReport({ fromId, toId, path }: { fromId: string; toI
 
   return (
     <>
+      {insights.length > 0 && (
+        <section className={card} aria-labelledby="pr-insights">
+          <h2 id="pr-insights" className={h2}>What stands out in moving from {r.fromName} to {r.toName}</h2>
+          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-7 text-slate-600 dark:text-slate-400">
+            {insights.map((s) => <li key={s}>{s}</li>)}
+          </ul>
+        </section>
+      )}
+
       {mig && (
         <section className={card} aria-labelledby="pr-migration">
           <h2 id="pr-migration" className={h2}>Who moves from {fromStateName} to {toStateName}</h2>
