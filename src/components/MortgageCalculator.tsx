@@ -993,6 +993,7 @@ function USTab() {
   // once for the fields the link already supplied, so the visitor's own figures are not replaced by state averages.
   const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
   const carried = useRef<{ tax: boolean; insurance: boolean } | null>(null);
+  const [fromClosing, setFromClosing] = useState(false);
   useEffect(() => {
     const h = parseMortgageLink(new URLSearchParams(window.location.search));
     if (!h) return;
@@ -1009,6 +1010,7 @@ function USTab() {
       carried.current = { tax: h.propertyTaxPct !== undefined, insurance: h.insuranceMonthly !== undefined };
       setPropertyState(h.state);
     }
+    setFromClosing(h.from === "closing");
     setPrefilledFrom(h.place ?? (h.state && US_STATE_DEFAULTS[h.state] ? US_STATE_DEFAULTS[h.state].name : "your relocation result"));
   }, []);
 
@@ -1331,8 +1333,8 @@ function USTab() {
       <div className="space-y-3">
         {prefilledFrom && (
           <div role="status" className="rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-sm text-slate-700 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-slate-300">
-            <span className="font-semibold text-slate-900 dark:text-white">Prefilled from your move to {prefilledFrom}.</span>{" "}
-            The home price, down payment, rate, property tax, insurance, income and rent came from the relocation calculator. Savings, debts and the other fields are still sample values, so replace them with your own.
+            <span className="font-semibold text-slate-900 dark:text-white">Prefilled from your {fromClosing ? "closing cost estimate for" : "move to"} {prefilledFrom}.</span>{" "}
+            {fromClosing ? "The home price, down payment and property tax rate came from the closing costs calculator." : "The home price, down payment, rate, property tax, insurance, income and rent came from the relocation calculator."} Savings, debts and the other fields are still sample values, so replace them with your own.
           </div>
         )}
         <Card>

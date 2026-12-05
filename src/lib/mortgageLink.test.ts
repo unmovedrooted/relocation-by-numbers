@@ -32,6 +32,7 @@ describe("mortgage handoff link", () => {
   });
 
   it("leaves out fields the relocation result does not have", () => {
+    expect(parseMortgageLink(new URLSearchParams(buildMortgageLink({ homePrice: 400_000, from: "closing" }).split("?")[1]))).toEqual({ homePrice: 400_000, from: "closing" });
     const link = buildMortgageLink({ state: "nc", homePrice: 454_300, grossIncome: Number.NaN });
     const qs = new URLSearchParams(link.split("?")[1]);
     expect([...qs.keys()].sort()).toEqual(["price", "src", "state"]);

@@ -163,6 +163,12 @@ export const sections: HubSection[] = [
           "Is the out-of-state offer worth it? Two packages after taxes and cost of living, with the break-even raise and clawback risk.",
       },
       {
+        href: "/closing-costs-calculator",
+        title: "Closing Costs Calculator",
+        description:
+          "The cash you need to buy or keep when you sell: transfer and recording taxes, mansion tax, title and lender fees, by state.",
+      },
+      {
         href: "/rent-vs-buy-calculator",
         title: "Rent vs. Buy Calculator",
         description:

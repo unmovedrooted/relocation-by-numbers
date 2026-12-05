@@ -18,6 +18,8 @@ export type MortgageHandoff = {
   monthlyRent?: number;
   /** Where the home is, shown in the "prefilled from" note. */
   place?: string;
+  /** Set when the link comes from the closing costs calculator, so the note does not credit a relocation result. */
+  from?: "closing";
 };
 
 export const MORTGAGE_PATH = "/mortgage-calculator";
@@ -49,6 +51,7 @@ export function buildMortgageLink(m: MortgageHandoff): string {
   if (m.termYears !== undefined && TERMS.includes(Math.round(m.termYears))) qs.set("term", String(Math.round(m.termYears)));
   const place = (m.place ?? "").replace(/[^\p{L}\p{N} .,'-]/gu, "").trim().slice(0, 60);
   if (place) qs.set("place", place);
+  if (m.from === "closing") qs.set("from", m.from);
   return `${MORTGAGE_PATH}?${qs.toString()}`;
 }
 
@@ -66,5 +69,6 @@ export function parseMortgageLink(p: URLSearchParams): MortgageHandoff | null {
   if (term !== undefined && TERMS.includes(term)) out.termYears = term;
   const place = (p.get("place") ?? "").replace(/[^\p{L}\p{N} .,'-]/gu, "").trim().slice(0, 60);
   if (place) out.place = place;
+  if (p.get("from") === "closing") out.from = "closing";
   return out;
 }

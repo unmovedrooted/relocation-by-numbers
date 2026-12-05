@@ -1,0 +1,376 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import AssumptionsCard, { sourceFor } from "./AssumptionsCard";
+import ChangeNote from "./ChangeNote";
+import { useChangeNote } from "@/lib/useChangeNote";
+import MobileResultBar from "./MobileResultBar";
+import SavedScenariosPanel from "./SavedScenariosPanel";
+import { downloadCsv, type CsvRow } from "../lib/csvExport";
+import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
+import { buildMortgageLink } from "../lib/mortgageLink";
+import { STATES } from "../lib/states";
+import {
+  EXTRA_PLACES,
+  FEE_DEFAULTS as F,
+  FILLED_PLACES,
+  closingCosts,
+  placeName,
+  propertyTaxPct,
+  stateOf,
+  transferTaxes,
+  type ClosingInputs,
+  type CostLine,
+  type Role,
+} from "../lib/closingCosts";
+
+function money(n: number) {
+  if (!Number.isFinite(n)) return "n/a";
+  return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0, minimumFractionDigits: 0 });
+}
+const num = (v: string) => {
+  const x = Number(v);
+  return v.trim() !== "" && Number.isFinite(x) ? x : 0;
+};
+function getQS() {
+  if (typeof window === "undefined") return new URLSearchParams();
+  return new URLSearchParams(window.location.search);
+}
+function setQS(params: URLSearchParams) {
+  if (typeof window === "undefined") return;
+  const qs = params.toString();
+  window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+}
+
+const inputCls =
+  "h-11 w-full rounded-xl bg-slate-50 px-3 text-sm text-slate-900 ring-1 ring-slate-200 shadow-inner outline-none transition focus:bg-white focus:ring-4 focus:ring-cyan-500/15 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700 dark:focus:bg-slate-800";
+const labelHeadCls = "mb-1 text-xs font-medium leading-4 text-slate-600 dark:text-slate-400";
+const cardCls = "rounded-2xl bg-white p-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/60 dark:bg-slate-900 dark:ring-slate-800";
+const cardHead = "mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100";
+const smallButton =
+  "inline-flex items-center justify-center rounded-lg border border-slate-300 bg-transparent px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800";
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="group relative ml-1 inline-flex align-middle">
+      <button type="button" aria-label="More info" className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] font-bold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">i</button>
+      <span className="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden max-w-[calc(100vw-2rem)] w-64 rounded-xl bg-slate-900 px-3 py-2 text-xs leading-5 text-white shadow-xl group-hover:block group-focus-within:block">{text}</span>
+    </span>
+  );
+}
+
+const PLACE_OPTIONS = [
+  ...STATES.map((s) => ({ value: s.code as string, label: s.name, state: s.code as string })),
+  ...EXTRA_PLACES.map((p) => ({ value: p.value as string, label: p.label as string, state: p.state as string })),
+].sort((a, b) => {
+  const byState = (STATES.find((s) => s.code === a.state)?.name ?? "").localeCompare(STATES.find((s) => s.code === b.state)?.name ?? "");
+  return byState !== 0 ? byState : Number(a.value !== a.state) - Number(b.value !== b.state);
+});
+
+const DEFAULTS = { role: "buyer" as Role, place: "", price: "400000", loanBuyer: "320000", loanSeller: "200000" };
+
+export default function ClosingCostsCalculator() {
+  const hasMounted = useRef(false);
+  const [role, setRole] = useState<Role>(DEFAULTS.role);
+  const [place, setPlace] = useState(DEFAULTS.place);
+  const [price, setPrice] = useState(DEFAULTS.price);
+  const [loan, setLoan] = useState(DEFAULTS.loanBuyer);
+  const [payoff, setPayoff] = useState(DEFAULTS.loanSeller);
+  const [year, setYear] = useState(() => String(Math.max(2026, new Date().getFullYear())));
+  const [singleFamily, setSingleFamily] = useState(true);
+  const [waLocal, setWaLocal] = useState("0");
+  const [custom, setCustom] = useState("0");
+  const [share, setShare] = useState("");
+  const [origination, setOrigination] = useState(String(F.originationPct));
+  const [lenderFees, setLenderFees] = useState(String(F.lenderFees));
+  const [title, setTitle] = useState("");
+  const [recording, setRecording] = useState(String(F.recording));
+  const [attorney, setAttorney] = useState("");
+  const [inspection, setInspection] = useState(String(F.inspection));
+  const [taxMonths, setTaxMonths] = useState(String(F.taxMonths));
+  const [insurance, setInsurance] = useState(String(F.insuranceYear));
+  const [commission, setCommission] = useState(String(F.commissionPct));
+  const [otherFees, setOtherFees] = useState("0");
+  const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "shared" | "error">("idle");
+
+  const FIELDS: [string, string, (v: string) => void][] = [
+    ["price", price, setPrice], ["loan", loan, setLoan], ["payoff", payoff, setPayoff], ["year", year, setYear], ["walocal", waLocal, setWaLocal],
+    ["custom", custom, setCustom], ["share", share, setShare], ["orig", origination, setOrigination], ["lender", lenderFees, setLenderFees],
+    ["title", title, setTitle], ["recording", recording, setRecording], ["attorney", attorney, setAttorney], ["inspection", inspection, setInspection],
+    ["taxm", taxMonths, setTaxMonths], ["ins", insurance, setInsurance], ["comm", commission, setCommission], ["other", otherFees, setOtherFees],
+  ];
+  const fieldKey = FIELDS.map(([, v]) => v).join("|");
+
+  // ── QS HYDRATION ──
+  useEffect(() => {
+    const qs = getQS();
+    for (const [key, , setter] of FIELDS) {
+      const v = qs.get(key);
+      if (v !== null) setter(v);
+    }
+    const r = qs.get("role"); if (r === "buyer" || r === "seller") setRole(r);
+    const p = qs.get("place"); if (p && placeName(p)) setPlace(p);
+    const sf = qs.get("sf"); if (sf === "0" || sf === "1") setSingleFamily(sf === "1");
+  // Hydration runs once, on arrival.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── QS SYNC ──
+  useEffect(() => {
+    if (!hasMounted.current) { hasMounted.current = true; return; }
+    const qs = new URLSearchParams();
+    qs.set("role", role);
+    if (place) qs.set("place", place);
+    qs.set("sf", singleFamily ? "1" : "0");
+    for (const [key, val] of FIELDS) if (val !== "") qs.set(key, val);
+    setQS(qs);
+  // FIELDS is rebuilt each render; fieldKey changes exactly when one of its values does.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, place, singleFamily, fieldKey]);
+
+  const buying = role === "buyer";
+  const isNy = place === "ny" || place === "nyc";
+  const titleDefault = buying ? F.titleBuyerPct : F.titleSellerPct;
+  const attorneyDefault = isNy ? F.attorneyNy : F.attorney;
+  // Where who pays a transfer tax is a matter of custom, start with the seller paying; Philadelphia and Arizona's flat fee start split.
+  const defaultShare = (side: Role) => (place === "phl" || place === "az" ? 50 : side === "buyer" ? 0 : 100);
+
+  // The visitor's own side uses what they typed; the other side of the deal uses the starting estimates.
+  const build = (side: Role): ClosingInputs => {
+    const mine = side === role;
+    const myShare = share === "" ? defaultShare(role) : num(share);
+    return {
+      role: side, place, price: num(price),
+      loan: !mine && side === "buyer" ? num(price) * 0.8 : side === "buyer" ? num(loan) : num(payoff),
+      closingYear: num(year), singleFamily, waLocalPct: num(waLocal),
+      customTransferPct: mine ? num(custom) : 0,
+      negotiableSharePct: mine ? myShare : 100 - myShare,
+      originationPct: num(origination), lenderFees: num(lenderFees),
+      titlePct: mine && title !== "" ? num(title) : side === "buyer" ? F.titleBuyerPct : F.titleSellerPct,
+      recording: num(recording), attorney: mine && attorney !== "" ? num(attorney) : attorneyDefault,
+      inspection: num(inspection), taxMonths: num(taxMonths), insuranceYear: num(insurance), commissionPct: num(commission),
+      otherFees: mine ? num(otherFees) : 0,
+    };
+  };
+  const input = build(role);
+  const inputKey = JSON.stringify([input, build(buying ? "seller" : "buyer")]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const result = useMemo(() => closingCosts(input), [inputKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const otherSide = useMemo(() => closingCosts(build(buying ? "seller" : "buyer")), [inputKey]);
+
+  const ready = input.price > 0 && place !== "";
+  const name = placeName(place) ?? "your state";
+  const filled = FILLED_PLACES.includes(place);
+  const negotiable = transferTaxes({ place, price: input.price, loan: input.loan, closingYear: input.closingYear, singleFamily, waLocalPct: Math.max(num(waLocal), 0.01) }).some((t) => t.negotiable);
+  const costShare = `${money(result.total)} in closing costs (${(result.pctOfPrice * 100).toFixed(1)}% of the price)`;
+  const answer = buying
+    ? `Buying a ${money(input.price)} home in ${name} takes about ${money(result.cash)} in cash: ${money(result.downPayment)} down, ${costShare} and ${money(result.prepaids)} paid in advance.`
+    : result.cash >= 0
+      ? `Selling a ${money(input.price)} home in ${name}, you keep about ${money(result.cash)} after ${costShare} and paying off ${money(num(payoff))}.`
+      : `Selling a ${money(input.price)} home in ${name} would not cover everything: with ${costShare} and a ${money(num(payoff))} payoff, you would bring about ${money(-result.cash)} to closing.`;
+
+  const { note: changeNote, dismiss: dismissChangeNote } = useChangeNote(
+    {
+      role: { label: "side", value: role }, place: { label: "location", value: place }, price: { label: "price", value: price }, loan: { label: "loan", value: loan }, payoff: { label: "payoff", value: payoff },
+      custom: { label: "transfer tax rate", value: custom }, share: { label: "your tax share", value: share || "default" }, comm: { label: "commission", value: commission },
+      title: { label: "title insurance", value: title || "default" }, attorney: { label: "attorney", value: attorney || "default" },
+    },
+    [{ label: "closing costs", value: ready ? result.total : null, format: (n) => money(n) }],
+  );
+
+  const exportRows: CsvRow[] = [
+    { Metric: "Side", Value: buying ? "Buyer" : "Seller" }, { Metric: "Location", Value: name }, { Metric: "Price", Value: money(input.price) },
+    ...result.lines.map((l) => ({ Metric: l.label, Value: money(l.amount) })),
+    { Metric: "Closing costs", Value: money(result.total) }, { Metric: "Share of price", Value: `${(result.pctOfPrice * 100).toFixed(2)}%` },
+    { Metric: buying ? "Cash needed" : "Cash you keep", Value: money(result.cash) },
+  ];
+  const handleExportCsv = () => downloadCsv("closing-costs", exportRows);
+  const handleExportPdf = () => downloadPdfReport({ filename: "closing-costs", title: "Closing Costs Estimate", subtitle: answer, rows: exportRows as PdfRow[], footerNote: "Planning estimate, not a closing disclosure. relocationbynumbers.com" });
+  const getCurrentScenario = () => ({
+    label: `Closing costs: ${buying ? "buy" : "sell"} ${money(input.price)} in ${name}`,
+    url: typeof window !== "undefined" ? window.location.pathname + window.location.search : "/closing-costs-calculator",
+    subtitle: `${money(result.total)} closing costs`,
+    source: "Closing Costs",
+  });
+
+  const field = (label: string, value: string, setter: (v: string) => void, opts?: { tip?: string; placeholder?: string }) => (
+    <label className="text-sm">
+      <div className={labelHeadCls}>{label}{opts?.tip ? <InfoTip text={opts.tip} /> : null}</div>
+      <input className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={value} onChange={(e) => setter(e.target.value)} placeholder={opts?.placeholder ?? " "} />
+    </label>
+  );
+
+  const group = (kind: CostLine["kind"], heading: string) => {
+    const lines = result.lines.filter((l) => l.kind === kind);
+    if (lines.length === 0) return null;
+    return (
+      <div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{heading}</div>
+        <div className="space-y-1.5">
+          {lines.map((l) => <div key={l.label} className="flex justify-between gap-3"><span>{l.label}</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(l.amount)}</span></div>)}
+        </div>
+      </div>
+    );
+  };
+
+  const mortgageHref = buildMortgageLink({ state: stateOf(place) ?? undefined, homePrice: input.price, downPct: input.price > 0 ? (result.downPayment / input.price) * 100 : undefined, propertyTaxPct: propertyTaxPct(place) ?? undefined, place: placeName(place) ?? undefined, from: "closing" });
+  const fixerHref = `/fixer-upper-calculator?price=${Math.round(input.price)}&cm=usd&closing=${Math.round(result.total)}&loc=${place === "nyc" ? "nyc" : stateOf(place) ?? ""}`;
+
+  return (
+    <div className="text-slate-900 dark:text-slate-100">
+      <MobileResultBar targetId="closing-results" summary={ready ? `Closing costs ${money(result.total)}` : null} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* INPUTS */}
+        <div className="space-y-3">
+          <div className={cardCls}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">Your deal</div>
+              <div role="group" aria-label="Buyer or seller" className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-xl bg-slate-100 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
+                {(["buyer", "seller"] as const).map((r) => (
+                  <button key={r} type="button" aria-pressed={role === r} onClick={() => { if (r === role) return; setRole(r); setShare(""); setTitle(""); setCustom("0"); }} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${role === r ? "bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}>{r === "buyer" ? "I'm buying" : "I'm selling"}</button>
+                ))}
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm sm:col-span-2">
+                <div className={labelHeadCls}>Where is the home?<InfoTip text="Works for any state. Transfer taxes are filled in where they have been checked against an official source; elsewhere you enter your rate." /></div>
+                <select className={inputCls} value={place} onChange={(e) => { setPlace(e.target.value); setShare(""); setAttorney(""); setCustom("0"); }}>
+                  <option value="">Choose a state or city</option>
+                  {PLACE_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+              </label>
+              {field(buying ? "Purchase price ($)" : "Sale price ($)", price, setPrice)}
+              {buying ? field("Loan amount ($)", loan, setLoan, { tip: "Enter 0 if you are paying cash. Mortgage taxes in some places are charged on this." }) : field("Mortgage to pay off ($)", payoff, setPayoff)}
+              {buying && num(loan) > num(price) && <p className="text-xs text-amber-700 sm:col-span-2 dark:text-amber-300">The loan is larger than the price. Check both figures.</p>}
+              {place === "wa" && (
+                <>
+                  <label className="text-sm">
+                    <div className={labelHeadCls}>Year of closing<InfoTip text="Washington raises its excise tax price thresholds for sales from January 1, 2027." /></div>
+                    <select className={inputCls} value={year} onChange={(e) => setYear(e.target.value)}><option value="2026">2026</option><option value="2027">2027 or later</option></select>
+                  </label>
+                  {field("Local excise tax (%)", waLocal, setWaLocal, { tip: "Cities and counties can add their own real estate excise tax. Ask your escrow company for the local rate." })}
+                </>
+              )}
+              {place === "fl-md" && (
+                <label className="flex items-start gap-2 text-sm text-slate-700 sm:col-span-2 dark:text-slate-300">
+                  <input type="checkbox" className="mt-1" checked={singleFamily} onChange={(e) => setSingleFamily(e.target.checked)} />
+                  <span>It is a single-family home (other property pays the county surtax)</span>
+                </label>
+              )}
+              {place !== "" && !filled && field(`Transfer tax you pay in ${name} (%)`, custom, setCustom, { tip: "State, county and city transfer taxes you pay, as a percent of the price. Ask your title company. Enter 0 if none." })}
+              {negotiable && field("Your share of the negotiable transfer tax (%)", share, setShare, { placeholder: `${defaultShare(role)}`, tip: "Who pays this tax is often set by local custom or the contract. Change this to match yours." })}
+            </div>
+            {place !== "" && (
+              <p className={`mt-3 text-xs leading-5 ${filled ? "text-slate-500 dark:text-slate-400" : "text-amber-700 dark:text-amber-300"}`}>
+                {place === "tx" ? "Texas: the state constitution bars a tax on transferring real estate, so none is added." : filled ? `Transfer taxes for ${name} are filled in from official sources.` : `Transfer taxes for ${name} are not filled in yet; enter your rate above.`}
+              </p>
+            )}
+          </div>
+
+          <div className={cardCls}>
+            <div className={cardHead}>Fees (planning estimates, replace with your quotes)</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {buying ? (
+                <>
+                  {field("Loan origination (% of loan)", origination, setOrigination)}
+                  {field("Underwriting, appraisal and credit ($)", lenderFees, setLenderFees)}
+                </>
+              ) : field("Real estate commission (%)", commission, setCommission, { tip: "Commissions are negotiable. Enter 0 if you are not using an agent." })}
+              {field(buying ? "Title insurance and settlement (% of price)" : "Title and settlement (% of price)", title, setTitle, { placeholder: `${titleDefault}` })}
+              {field("Recording fees ($)", recording, setRecording)}
+              {field("Attorney ($)", attorney, setAttorney, { placeholder: `${attorneyDefault}`, tip: "In some places an attorney commonly handles closings. Enter 0 if you will not use one." })}
+              {buying && field("Inspection ($)", inspection, setInspection)}
+              {buying && field("Property tax collected up front (months)", taxMonths, setTaxMonths, { tip: "Lenders often collect a few months into escrow. Uses the Census median tax rate for the place." })}
+              {buying && field("First year of homeowners insurance ($)", insurance, setInsurance)}
+              {field("Other fees ($)", otherFees, setOtherFees)}
+            </div>
+          </div>
+        </div>
+
+        {/* RESULTS */}
+        <div id="closing-results" className="scroll-mt-4 space-y-3">
+          <ChangeNote note={changeNote} onDismiss={dismissChangeNote} />
+          {!ready ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">Choose where the home is and enter a price to see the closing costs.</div>
+          ) : (
+            <>
+              <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100" aria-live="polite">
+                <p className="text-base font-bold leading-snug">{answer}</p>
+                {!filled && num(custom) === 0 && <p className="mt-2 text-sm font-medium">Transfer taxes are set to 0% here until you enter your rate.</p>}
+              </div>
+
+              <div className={cardCls}>
+                <div className={cardHead}>Itemized {buying ? "buyer" : "seller"} costs</div>
+                <div className="space-y-4 text-sm text-slate-700 dark:text-slate-300">
+                  {group("tax", "Transfer and recording taxes")}
+                  {group("fee", "Fees")}
+                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">Closing costs ({(result.pctOfPrice * 100).toFixed(2)}% of price)</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.total)}</span></div>
+                  {group("prepaid", "Paid in advance")}
+                  {buying && <div className="flex justify-between gap-3"><span>Down payment</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(result.downPayment)}</span></div>}
+                  {!buying && <div className="flex justify-between gap-3"><span>Mortgage payoff</span><span className="font-semibold text-slate-900 dark:text-slate-100">{money(num(payoff))}</span></div>}
+                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800"><span className="font-semibold text-slate-900 dark:text-slate-100">{buying ? "Cash you need" : "Cash you keep"}</span><span className="font-bold text-slate-900 dark:text-slate-100">{money(result.cash)}</span></div>
+                </div>
+                {filled && <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">The {buying ? "seller" : "buyer"} on this deal would pay roughly {money(otherSide.total)} in closing costs, using the starting estimates{buying ? "" : " and a 20% down payment"}.</p>}
+              </div>
+
+              <div data-next-step className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-sm text-slate-700 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-slate-300">
+                <p className="font-semibold text-slate-900 dark:text-white">Next</p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <Link href={buying ? mortgageHref : "/moving-cost-calculator"} className="inline-flex items-center rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700">{buying ? "Check the monthly payment" : "Price your move"} →</Link>
+                  <Link href={buying ? fixerHref : "/rent-vs-buy-calculator"} className="inline-flex items-center rounded-xl border border-violet-300 px-4 py-2.5 text-sm font-semibold text-violet-800 transition hover:bg-violet-100 dark:border-violet-800 dark:text-violet-200 dark:hover:bg-violet-950">{buying ? "Buying a fixer-upper?" : "Rent or buy next?"} →</Link>
+                </div>
+              </div>
+
+              <AssumptionsCard
+                replaceHint="Your lender's Loan Estimate and your title company's quote will firm these up."
+                items={[
+                  { label: "Price", value: money(input.price), source: sourceFor(price, DEFAULTS.price, "sample") },
+                  { label: buying ? "Loan" : "Payoff", value: money(buying ? num(loan) : num(payoff)), source: sourceFor(buying ? loan : payoff, buying ? DEFAULTS.loanBuyer : DEFAULTS.loanSeller, "sample") },
+                  { label: "Title insurance and settlement", value: `${input.titlePct}% of price`, source: title === "" ? "planning" : "yours" },
+                  { label: "Attorney", value: money(input.attorney), source: attorney === "" ? "planning" : "yours" },
+                  ...(buying ? [{ label: "Property tax rate", value: `${propertyTaxPct(place)?.toFixed(2) ?? "n/a"}% a year`, source: "city" as const, note: "Census median." }] : [{ label: "Commission", value: `${commission}%`, source: sourceFor(commission, String(F.commissionPct), "planning") }]),
+                ]}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      {ready && (
+        <div className="mt-4 space-y-3">
+          <div className="rounded-2xl border border-slate-200 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Share this scenario</div>
+                <div className="mt-1 text-sm text-slate-700 dark:text-slate-300">Send your estimate to a partner or your agent.</div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const nav = window.navigator as unknown as { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void>; clipboard: { writeText: (t: string) => Promise<void> } };
+                      if (typeof nav.share === "function") { await nav.share({ title: "Closing costs", text: answer, url: window.location.href }); setShareStatus("shared"); }
+                      else { await nav.clipboard.writeText(window.location.href); setShareStatus("copied"); }
+                    } catch {
+                      try { await window.navigator.clipboard.writeText(window.location.href); setShareStatus("copied"); } catch { setShareStatus("error"); }
+                    }
+                    window.setTimeout(() => setShareStatus("idle"), 2500);
+                  }}
+                  className={smallButton}
+                >
+                  {shareStatus === "copied" ? "Link copied!" : shareStatus === "shared" ? "Shared!" : shareStatus === "error" ? "Share failed" : "Share scenario"}
+                </button>
+                <button type="button" onClick={handleExportCsv} className={smallButton}>Export CSV</button>
+                <button type="button" onClick={handleExportPdf} className={smallButton}>Export PDF</button>
+              </div>
+            </div>
+          </div>
+          <SavedScenariosPanel getCurrentScenario={getCurrentScenario} />
+        </div>
+      )}
+    </div>
+  );
+}
