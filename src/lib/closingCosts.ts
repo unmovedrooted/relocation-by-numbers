@@ -244,7 +244,9 @@ export type LoanProgram = "conventional" | "fha" | "va" | "usda";
 
 /**
  * Upfront program fees, percent of the base loan. FHA: HUD Mortgagee Letter 2023-05, Appendix 1.0. VA: va.gov funding fee chart for
- * purchases, effective April 7, 2023. USDA: 1%, from USDA's January 2026 program overview; confirm it for fiscal 2027.
+ * purchases, effective April 7, 2023. USDA: 1%, from the "Loan Terms and Fees" slide of USDA's January 2026 program overview,
+ * read from a copy downloaded on 2026-12-05; the slide also lists a 0.35% annual fee and a $25 technology fee, which are not
+ * estimated here. 7 CFR 3555.107(g) caps the upfront fee at 3.5% and lets it change by notice. No fiscal 2027 figure is confirmed.
  */
 export const FHA_UPFRONT_PCT = 1.75;
 export const USDA_UPFRONT_PCT = 1;

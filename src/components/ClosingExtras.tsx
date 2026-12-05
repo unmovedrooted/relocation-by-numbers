@@ -67,7 +67,7 @@ export function DealCard({ buying, deal, set, field, labelCls, inputCls, price, 
           )}
           {deal.program !== "conventional" && <label className={`${checkCls} sm:col-span-2`}><input type="checkbox" className="mt-1" checked={deal.financeFee} onChange={(e) => set("financeFee", e.target.checked)} /><span>Add the program&apos;s upfront fee to the loan instead of paying it at closing</span></label>}
           {deal.program === "fha" && loan > 0 && downPct < 3.5 - 1e-9 && <p className="text-xs leading-5 text-amber-700 sm:col-span-2 dark:text-amber-300">FHA loans generally need at least 3.5% down. Check the loan amount.</p>}
-          {deal.program === "usda" && <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">The 1% figure is from USDA&apos;s January 2026 program overview. Fees can change each October, so confirm it with your lender.</p>}
+          {deal.program === "usda" && <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">The 1% figure is from USDA&apos;s January 2026 program overview, which also lists a 0.35% annual fee and a $25 technology fee. This estimate leaves those two out. Fees can change, so confirm them with your lender.</p>}
           {field("Interest rate (%)", deal.rate, text("rate"), { placeholder: "For interest at closing" })}
           <label className="text-sm">
             <div className={labelCls}>Closing date</div>
