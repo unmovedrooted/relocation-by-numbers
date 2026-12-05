@@ -9,6 +9,7 @@ import SavedScenariosPanel from "./SavedScenariosPanel";
 import { downloadCsv, type CsvRow } from "../lib/csvExport";
 import { downloadPdfReport, type PdfRow } from "../lib/pdfExport";
 import { STATES } from "../lib/states";
+import { locationName as nameOfLocation, typicalPropertyTaxMonthly, typicalPropertyTaxPct } from "../lib/fixerUpperLocation";
 import {
   DEFAULT_INPUTS as D,
   RENOVATION_ITEMS,
@@ -196,7 +197,10 @@ export default function FixerUpperCalculator() {
   const inputsReady = input.purchasePrice > 0 && input.arv > 0;
   const selling = strategy === "sell";
   const profitLabel = selling ? (result.profit >= 0 ? "Profit" : "Loss") : "Equity at completion";
-  const locationName = location === "nyc" ? "New York City" : STATES.find((s) => s.code === location)?.name ?? "your location";
+  const placeName = nameOfLocation(location);
+  const locationName = placeName ?? "your location";
+  const typicalTax = typicalPropertyTaxMonthly(location, input.purchasePrice);
+  const typicalTaxRate = typicalPropertyTaxPct(location);
   const transferRate = location === "nyc" ? nycTransferTaxRate(input.arv) : Math.max(0, num(transfer)) / 100;
 
   // Switching between dollars and percent keeps the same closing cost.
@@ -303,9 +307,19 @@ export default function FixerUpperCalculator() {
           <div className={cardCls}>
             <div className={cardHead}>Purchase</div>
             <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm sm:col-span-2">
+                <div className={labelHeadCls}>Where is the property?<InfoTip text="Works for a home anywhere in the U.S. Choosing a place offers a typical property tax figure, and fills in transfer taxes where the calculator has them built in (New York City)." /></div>
+                <select className={inputCls} value={location} onChange={(e) => setLocation(e.target.value)}>
+                  <option value="">Anywhere in the U.S. (choose your state)</option>
+                  {STATES.flatMap((s) => [
+                    <option key={s.code} value={s.code}>{s.code === "ny" ? "New York (outside New York City)" : s.name}</option>,
+                    ...(s.code === "ny" ? [<option key="nyc" value="nyc">New York City</option>] : []),
+                  ])}
+                </select>
+              </label>
               {field("Purchase price ($)", price, setPrice, { tip: "What you expect to pay for the property as it stands." })}
               <div className="text-sm">
-                <div className={labelHeadCls}>Buyer closing costs<InfoTip text="Title, attorney, lender and recording fees you pay when you buy. Enter dollars or a percent of the price. In New York, a mansion tax applies to many purchases of $1 million or more; add it here." /></div>
+                <div className={labelHeadCls}>Buyer closing costs<InfoTip text="Title, attorney, lender and recording fees you pay when you buy, plus any transfer tax the buyer pays where you are. Enter dollars or a percent of the price." /></div>
                 <div className="flex items-center gap-2">
                   <input aria-label="Buyer closing costs" className={inputCls} type="number" inputMode="decimal" min="0" step="any" value={closing} onChange={(e) => setClosing(e.target.value)} placeholder=" " />
                   <Segmented label="Closing costs unit" value={closingMode} onChange={switchClosingMode} options={[{ value: "usd", label: "$" }, { value: "pct", label: "%" }]} />
@@ -343,7 +357,17 @@ export default function FixerUpperCalculator() {
             <div className={cardHead}>Holding period</div>
             <div className="grid gap-3 sm:grid-cols-2">
               {field("Months to complete", months, setMonths, { tip: "From closing on the purchase until the home is sold or finished. Permits and delays often add months." })}
-              {field("Property tax ($/month)", tax, setTax)}
+              <div>
+                {field("Property tax ($/month)", tax, setTax)}
+                {typicalTax !== null && String(typicalTax) !== tax && (
+                  <button type="button" onClick={() => setTax(String(typicalTax))} className="mt-1 text-left text-xs font-medium text-cyan-700 underline underline-offset-4 hover:no-underline dark:text-cyan-300">
+                    Use typical for {placeName}: {money(typicalTax)} a month
+                  </button>
+                )}
+                {typicalTaxRate !== null && (
+                  <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Median rate in {placeName}: {typicalTaxRate.toFixed(2)}% of value a year (Census Bureau). Your bill may differ.</p>
+                )}
+              </div>
               {field("Insurance ($/month)", insurance, setInsurance, { tip: "Vacant homes under renovation often need a builder's risk or vacant property policy, which can cost more." })}
               {field("Utilities ($/month)", utilities, setUtilities)}
             </div>
@@ -390,20 +414,15 @@ export default function FixerUpperCalculator() {
               {selling && (
                 <>
                   {field("Broker fee (% of sale)", broker, setBroker)}
-                  <label className="text-sm">
-                    <div className={labelHeadCls}>Where is the property?<InfoTip text="Choose New York City to apply its transfer taxes. For anywhere else, enter your state, county and city transfer tax as one percent." /></div>
-                    <select className={inputCls} value={location} onChange={(e) => setLocation(e.target.value)}>
-                      <option value="">Choose a place</option>
-                      <option value="nyc">New York City (preset)</option>
-                      {STATES.map((s) => <option key={s.code} value={s.code}>{s.code === "ny" ? "New York (outside New York City)" : s.name}</option>)}
-                    </select>
-                  </label>
                   {location === "nyc" ? (
                     <p className="text-xs leading-5 text-slate-500 sm:col-span-2 dark:text-slate-400">
                       New York City preset: city transfer tax of 1% at $500,000 or less and 1.425% above, plus the state&apos;s 0.4%; the state adds 0.25% on homes sold for $3 million or more. At this value that is {pct(transferRate, 3)}.
                     </p>
                   ) : (
-                    field("Transfer tax (% of sale)", transfer, setTransfer, { tip: "The seller's share of state, county and city transfer taxes, as a percent of the sale price. Some places have none; check your local rate." })
+                    <div className="sm:col-span-2">
+                      {field(placeName ? `Transfer tax in ${placeName} (% of sale)` : "Transfer tax (% of sale)", transfer, setTransfer, { tip: "The seller's share of state, county and city transfer taxes, as a percent of the sale price." })}
+                      <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">Some places charge none and others add county or city taxes. Your title company or closing attorney can tell you the rate; leave 0 if there is none.</p>
+                    </div>
                   )}
                 </>
               )}
@@ -421,8 +440,7 @@ export default function FixerUpperCalculator() {
             </div>
           ) : (
             <>
-              {/* Stays in view on wide screens while the form and the rest of the results scroll. */}
-              <div className={`rounded-2xl border p-4 shadow-[0_10px_30px_rgba(15,23,42,0.12)] lg:sticky lg:top-3 lg:z-30 ${toneCls}`} aria-live="polite">
+              <div className={`rounded-2xl border p-4 shadow-[0_10px_30px_rgba(15,23,42,0.06)] ${toneCls}`} aria-live="polite">
                 <p className="text-base font-bold leading-snug">{answer.text}</p>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                   {[

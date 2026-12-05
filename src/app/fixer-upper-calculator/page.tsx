@@ -9,7 +9,7 @@ const PAGE_PATH = "/fixer-upper-calculator";
 const CANONICAL = `${SITE_URL}${PAGE_PATH}`;
 const TITLE = "Fixer Upper Calculator, Renovation Cost Calculator and Max Offer";
 const DESCRIPTION =
-  "Free fixer upper calculator and renovation cost calculator. See the all-in cost of a house that needs work, your profit or equity, the break-even price and the most you should offer.";
+  "Free fixer upper calculator and renovation cost calculator for a home anywhere in the U.S. See the all-in cost, your profit or equity, the break-even price and the most you should offer.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -63,7 +63,8 @@ const webAppSchema = {
   featureList: [
     "All-in cost including closing, renovation, contingency, holding and financing",
     "Break-even purchase price and maximum offer for a target profit",
-    "New York City transfer tax preset",
+    "Works for any U.S. location, with typical property tax by state",
+    "New York City transfer taxes filled in",
     "Sensitivity table across purchase price and renovation overruns",
     "PDF and CSV export, shareable links",
   ],
@@ -102,7 +103,7 @@ export default function Page() {
               and the months it takes to see your all-in cost, break-even price and maximum offer.
             </p>
             <p className="mx-auto mt-2 max-w-xl text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-              No account or sign-up required. The math runs in your browser; your numbers are kept in the page address so you can share a scenario.
+              Works for a house anywhere in the U.S. No account or sign-up required. The math runs in your browser; your numbers are kept in the page address so you can share a scenario.
             </p>
             <div className="mt-3 text-sm text-slate-500 dark:text-slate-400">
               <Link href="/methodology" className="font-medium text-slate-700 underline underline-offset-4 hover:no-underline dark:text-slate-300">See methodology</Link>
